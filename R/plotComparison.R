@@ -221,6 +221,15 @@ addCurveBand <- function(pl, p) {
     return(pl)
   }
 
+  # newer versions of plotly do convert the ribbon of the ggplot object, older
+  # ones drop it; add the band only when it is missing
+  filled <- vapply(pl$x$data, function(trace) {
+    !is.null(trace$fill) && !identical(as.character(trace$fill), "none")
+  }, logical(1))
+  if (any(filled)) {
+    return(pl)
+  }
+
   traces <- list()
   for (feature in unique(band$mz)) {
     part <- band[as.character(band$mz) == as.character(feature), , drop = FALSE]

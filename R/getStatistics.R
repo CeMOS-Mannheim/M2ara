@@ -34,8 +34,14 @@ getStatistics <- function(res) {
   v <- calculateVPrime(res)
   z <- calculateZPrime(res, nConc = 2)
 
+  # the peak statistics are the expensive part of this function and the interval
+  # and the lack-of-fit test need them as well - build them once
+  peakStatistics <- suppressWarnings(
+    MALDIcellassay::getPeakStatistics(res, summarise = FALSE)
+  )
+
   suppressWarnings(
-    stats <-   getPeakStatistics(res, summarise = FALSE) %>%
+    stats <-   peakStatistics %>%
       mutate(mz = as.numeric(mz)) %>%
       group_by(mz, mzIdx) %>%
       summarise(
@@ -60,7 +66,7 @@ getStatistics <- function(res) {
   # the interval of the effect concentration belongs next to it; only the engine
   # that reports a covariance has one
   if (identical(MALDIcellassay::getFitEngine(res), "drc")) {
-    ci <- tryCatch(MALDIcellassay::getConfidenceIntervals(res),
+    ci <- tryCatch(MALDIcellassay::getConfidenceIntervals(res, statistics = peakStatistics),
                    error = function(e) NULL)
     if (!is.null(ci) && any(is.finite(ci$pEC50_low))) {
       stats <- stats %>%
@@ -70,7 +76,10 @@ getStatistics <- function(res) {
   }
 
   # does the model describe the feature at all? a small p value says it does not
-  lackOfFit <- tryCatch(MALDIcellassay::getLackOfFit(res), error = function(e) NULL)
+  lackOfFit <- tryCatch(
+    MALDIcellassay::getLackOfFit(res, statistics = peakStatistics),
+    error = function(e) NULL
+  )
   if (!is.null(lackOfFit) && any(is.finite(lackOfFit$p_value))) {
     stats <- stats %>%
       left_join(lackOfFit[, c("mzIdx", "p_value")] %>%
