@@ -17,14 +17,21 @@ curveClusterData <- function(res) {
     return(NULL)
   }
 
-  goodness <- vapply(fits, function(f) {
-    g <- tryCatch(nplr::getGoodness(f$model), error = function(e) NULL)
-    if (is.null(g) || is.null(g[["wgof"]])) NA_real_ else as.numeric(g[["wgof"]])
-  }, numeric(1))
+  # the goodness of a fit and the shape of its curve, for both fit engines
+  goodness <- MALDIcellassay::getFitGoodness(res)
+  curves <- MALDIcellassay::getFittedCurve(res)
+  if (nrow(curves) == 0L) {
+    return(NULL)
+  }
 
-  ycurves <- lapply(fits, function(f) nplr::getYcurve(f$model))
-  flat <- vapply(ycurves, function(y) diff(range(y, na.rm = TRUE)) < 1e-6, logical(1))
-  poorFit <- !is.na(goodness) & goodness < minClusterFitGoodness
+  perFeature <- curves %>%
+    group_by(.data$mzIdx) %>%
+    summarise(range = diff(range(.data$intensity, na.rm = TRUE)),
+              .groups = "drop")
+  wgof <- goodness$wgof[match(perFeature$mzIdx, goodness$mzIdx)]
+
+  flat <- !is.na(perFeature$range) & perFeature$range < 1e-6
+  poorFit <- !is.na(wgof) & wgof < minClusterFitGoodness
 
   keep <- !flat & !poorFit
 
@@ -33,17 +40,15 @@ curveClusterData <- function(res) {
   }
 
   # subsample smooth fitted curve values (200 pts) to ~50 pts
-  l <- lapply(which(keep), function(i) {
-    y <- ycurves[[i]]
-    x <- nplr::getXcurve(fits[[i]]$model)
-
+  l <- lapply(which(keep), function(k) {
+    i <- perFeature$mzIdx[k]
+    d <- curves[curves$mzIdx == i, ]
     # every 4th point gives ~50 pts for a smooth sigmoid
-    sel <- seq(1, length(y), by = 4)
-
-    tibble(y = y[sel], x = x[sel])
+    sel <- seq(1, nrow(d), by = 4)
+    tibble(y = d$intensity[sel], x = d$conc[sel])
   })
 
-  names(l) <- which(keep)
+  names(l) <- perFeature$mzIdx[keep]
 
   curves <- l %>%
     bind_rows(.id = "mzIdx") %>%

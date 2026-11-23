@@ -50,20 +50,22 @@ plotCurvesOverlay <- function(res, mzIdxs, errorbars = "none", normalize = FALSE
   point_rows <- vector("list", length(fits))
 
   for (i in seq_along(fits)) {
-    model <- fits[[i]]$model
     mz <- mz_vals[i]
 
+    # the curve and the data points of a fit, for both fit engines
+    curve <- MALDIcellassay::getFittedCurve(res, mzIdxs[i])
     curve_rows[[i]] <- tibble::tibble(
       mz = mz,
-      x = nplr::getXcurve(model),
-      y = nplr::getYcurve(model)
+      x = curve$conc,
+      y = curve$intensity
     )
 
     stats <- singlePeakStats(res, mz)
+    observed <- MALDIcellassay::getCurveData(res, mzIdxs[i])
     points <- tibble::tibble(
       mz = mz,
-      x = nplr::getX(model),
-      y = nplr::getY(model)
+      x = observed$conc,
+      y = observed$intensity
     )
     points$sd <- stats$sd[seq_len(nrow(points))]
     points$sem <- stats$sem[seq_len(nrow(points))]
