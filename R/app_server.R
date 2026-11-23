@@ -211,8 +211,15 @@ appServer <- function(input, output, session, defaults = NULL) {
 
       # 1) unchanged data and settings: the cached result is used (unless a
       # forced run was requested)
+      #
+      # Reading the cache blocks the server, and everything the app renders is
+      # only sent when that is over. Notifications are sent right away, so they
+      # say what is going on in the meantime.
+      showNotification("Reading the cached result ...", id = "m2araCache",
+                       duration = NULL, type = "message", closeButton = FALSE)
       cached <- if (isTRUE(appData$force_reprocess)) NULL else processCacheGet(cache_key, appData$selected_dir)
       appData$force_reprocess <- FALSE
+      removeNotification("m2araCache")
       if (!is.null(cached)) {
         # keep the sidecar of the entry up to date, so the sidebar can tell that
         # a cached result exists
@@ -238,6 +245,9 @@ appServer <- function(input, output, session, defaults = NULL) {
       # 2) the spectra for this folder are not in memory yet: read them first
       if (is.null(appData$spec_all)) {
         showM2araSpinner()
+        showNotification(spectraLoadingLabel(appData$selected_dir, input$fileFormat),
+                         id = "m2araLoad", duration = NULL, type = "message",
+                         closeButton = FALSE)
         # the files are read synchronously, so at least say what is going on
         loading(TRUE)
         process_status(list(percent = 0,
@@ -247,6 +257,7 @@ appServer <- function(input, output, session, defaults = NULL) {
         appData <- loadSpectraData(input, appData, mapping = appData$mapping)
         loading(FALSE)
         process_status(NULL)
+        removeNotification("m2araLoad")
         if (!identical(appData$info_state, "loaded")) {
           hideM2araSpinner()
           return()
