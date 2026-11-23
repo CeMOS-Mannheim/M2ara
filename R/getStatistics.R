@@ -57,5 +57,17 @@ getStatistics <- function(res) {
       mutate(CRS = if_else(CRS < 0, 0, CRS))
   )
 
+  # the interval of the effect concentration belongs next to it; only the engine
+  # that reports a covariance has one
+  if (identical(MALDIcellassay::getFitEngine(res), "drc")) {
+    ci <- tryCatch(MALDIcellassay::getConfidenceIntervals(res),
+                   error = function(e) NULL)
+    if (!is.null(ci) && any(is.finite(ci$pEC50_low))) {
+      stats <- stats %>%
+        left_join(ci[, c("mzIdx", "pEC50_low", "pEC50_high")], by = "mzIdx") %>%
+        relocate(.data$pEC50_low, .data$pEC50_high, .after = .data$pEC50)
+    }
+  }
+
   return(stats)
 }

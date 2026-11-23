@@ -113,6 +113,9 @@ displayStats <- function(stats) {
   roundColumn("mz", 4)
   roundColumn("SNR", 1)
   roundColumn("pEC50", 2)
+  # the interval of the effect concentration, reported by the drc engine
+  roundColumn("pEC50_low", 2)
+  roundColumn("pEC50_high", 2)
   roundColumn("R2", 3)
   roundColumn("log2FC", 2)
 
