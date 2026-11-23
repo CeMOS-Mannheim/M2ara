@@ -31,8 +31,19 @@ processingSettings <- function(input) {
     binTol = input$binTol,
     VarFilterMethod = input$VarFilterMethod,
     # the unit rescales the concentrations, so it changes the fitted values
-    concUnits = input$concUnits
+    concUnits = input$concUnits,
+    # the engine of the dose-response curves, see MALDIcellassay::fitCurve()
+    fitEngine = fitEngineOf(input)
   )
+}
+
+# the engine of a run; settings without the field (old files, tests) use nplr
+fitEngineOf <- function(input) {
+  engine <- input$fitEngine
+  if (is.null(engine) || length(engine) == 0L || is.na(engine) || !nzchar(engine)) {
+    return("nplr")
+  }
+  as.character(engine[[1L]])
 }
 
 # @param spec_all      loaded spectra, names are the concentrations
@@ -100,7 +111,8 @@ processRun <- function(spec_all, spec_idx, centroided, preprocessing, settings,
   fits <- calculateCurveFit(
     intmat = avg$intmat,
     idx = filterVariance(apply(avg$intmat, 2, var),
-                         method = settings$VarFilterMethod)
+                         method = settings$VarFilterMethod),
+    fitEngine = if (is.null(settings$fitEngine)) "nplr" else settings$fitEngine
   )
 
   progress("statistics")
@@ -132,6 +144,7 @@ processRun <- function(spec_all, spec_idx, centroided, preprocessing, settings,
       normMeth = settings$normMeth,
       binTol = settings$binTol * 1e-6,
       SinglePointRecal = settings$SinglePointRecal,
+      fitEngine = if (is.null(settings$fitEngine)) "nplr" else settings$fitEngine,
       dir = dir
     )
   )

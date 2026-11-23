@@ -31,7 +31,8 @@ generateDefaults <- function() {
                      halfWindowSize = 20,
                      checkEmpty = TRUE,
                      dir = NULL,
-                     peakMethod = "SuperSmoother")
+                     peakMethod = "SuperSmoother",
+                     fitEngine = "nplr")
   return(defaults)
 }
 

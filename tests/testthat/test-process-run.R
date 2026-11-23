@@ -40,6 +40,39 @@ test_that("processRun processes a dataset into a MALDIassay object", {
   stats <- getStatistics(out$res)
   expect_gt(nrow(stats), 0)
   expect_true(all(c("mz", "mzIdx", "pEC50", "R2", "log2FC", "CRS") %in% names(stats)))
+  expect_equal(MALDIcellassay::getFitEngine(out$res), "nplr")
+})
+
+test_that("the fit engine of a run can be chosen", {
+  skip_if_not_installed("drc")
+  spec <- MALDIcellassay::Blank2022spec
+
+  settings <- list(
+    SNR = 3,
+    SinglePointRecal = TRUE,
+    normMz = 760.585,
+    normTol = 0.1,
+    normMeth = "mz",
+    alignTol = 0.1,
+    halfWindowSize = 20,
+    peakMethod = "SuperSmoother",
+    avgMethod = "mean",
+    binTol = 100,
+    VarFilterMethod = "mean",
+    fitEngine = "drc"
+  )
+  preprocessing <- list(sqrtTrans = FALSE, smooth = TRUE, rmBl = TRUE,
+                        monoisotopicFilter = FALSE)
+
+  out <- suppressWarnings(processRun(
+    spec_all = spec, spec_idx = rep(TRUE, length(spec)), centroided = FALSE,
+    preprocessing = preprocessing, settings = settings
+  ))
+
+  expect_true(out$ok)
+  expect_equal(MALDIcellassay::getFitEngine(out$res), "drc")
+  stats <- getStatistics(out$res)
+  expect_true(all(c("mz", "mzIdx", "pEC50", "R2", "log2FC", "CRS") %in% names(stats)))
 })
 
 test_that("processRun reports unusable settings instead of throwing", {

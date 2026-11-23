@@ -20,6 +20,15 @@ test_that("implausible settings are reported", {
   expect_length(validateProcessingSettings(validSettings(SNR = 0, binTol = 0)), 2L)
 })
 
+test_that("the fit engine is checked", {
+  expect_length(validateProcessingSettings(validSettings(fitEngine = "nplr")), 0L)
+  expect_length(validateProcessingSettings(validSettings(fitEngine = "drc")), 0L)
+  # an old settings file has no engine at all
+  expect_length(validateProcessingSettings(validSettings()), 0L)
+  expect_match(validateProcessingSettings(validSettings(fitEngine = "nlm"))[1],
+               "fit engine")
+})
+
 test_that("the mass range of the spectra is known", {
   specs <- MALDIcellassay::Blank2022spec
   range <- spectraMassRange(specs)

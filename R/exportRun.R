@@ -109,6 +109,27 @@ exportSettings <- function(settings, root) {
 }
 
 # machine readable run information ---------------------------------------------
+
+# the dose-response fit of a run: engine and the definition of the two columns
+# that the peak table shows from it
+fitInfo <- function(res) {
+  engine <- tryCatch(MALDIcellassay::getFitEngine(res),
+                     error = function(e) {
+                       settings <- tryCatch(res@settings, error = function(e2) NULL)
+                       if (is.null(settings$fitEngine)) "nplr" else settings$fitEngine
+                     })
+  parameters <- tryCatch(getFittingParameters(res), error = function(e) NULL)
+  list(
+    engine = engine,
+    parameters = if (is.null(parameters)) NA_character_ else
+      paste(sort(unique(parameters$npar)), collapse = ", "),
+    metrics = paste0(
+      "pEC50 = -log10(concentration at the middle between the two asymptotes), ",
+      "R2 = 1 - SSE/SST of the fit"
+    )
+  )
+}
+
 runInfoJson <- function(res, centroided, settings_file, manifest, dataset,
                         samples_file = NULL, samples = NULL,
                         samples_source = NULL) {
@@ -132,8 +153,12 @@ runInfoJson <- function(res, centroided, settings_file, manifest, dataset,
     ),
     packages = list(
       MALDIcellassay = version_of("MALDIcellassay"),
-      MALDIquant = version_of("MALDIquant")
+      MALDIquant = version_of("MALDIquant"),
+      # the fit engine decides what the metrics mean, so it is named here
+      nplr = version_of("nplr"),
+      drc = version_of("drc")
     ),
+    fit = fitInfo(res),
     dataset = list(
       name = dataset,
       directory = exportDirectory(res),
