@@ -145,7 +145,8 @@ plotCurvesOverlay <- function(res, mzIdxs, errorbars = "none", normalize = FALSE
         data = bands,
         ggplot2::aes(x = .data$x, ymin = .data$lower, ymax = .data$upper,
                      fill = .data$mz),
-        alpha = 0.18, colour = NA,
+        # a band that is readable, not a hint
+        alpha = 0.3, colour = NA,
         # the colour legend already names the feature
         show.legend = FALSE
       )
