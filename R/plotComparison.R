@@ -178,6 +178,10 @@ plotCurvesOverlay <- function(res, mzIdxs, errorbars = "none", normalize = FALSE
                      paste(round(mz_vals, 2), collapse = ", "))
     )
 
+  # ggplotly() drops geom_ribbon, so the band data travels with the plot and
+  # `addCurveBand()` draws it in the interactive plot
+  attr(p, "m2araBand") <- if (nrow(bands) > 0L) bands else NULL
+
   if (errorbars == "sd") {
     p <- p + ggplot2::geom_errorbar(
       data = points,
@@ -196,6 +200,54 @@ plotCurvesOverlay <- function(res, mzIdxs, errorbars = "none", normalize = FALSE
   }
 
   p
+}
+
+#' Add the confidence band of the fits to an interactive plot
+#'
+#' @details
+#' `ggplotly()` does not convert `geom_ribbon`, so the band is drawn as a plotly
+#' ribbon instead, behind the curves. The data comes from the ggplot object
+#' (\code{attr(p, "m2araBand")}), already scaled like its curve.
+#'
+#' @param pl Plotly object of the curve plot.
+#' @param p  The ggplot object it was made from.
+#'
+#' @return
+#' The plotly object with the band.
+#' @noRd
+addCurveBand <- function(pl, p) {
+  band <- attr(p, "m2araBand", exact = TRUE)
+  if (is.null(band) || nrow(band) == 0L) {
+    return(pl)
+  }
+
+  traces <- list()
+  for (feature in unique(band$mz)) {
+    part <- band[as.character(band$mz) == as.character(feature), , drop = FALSE]
+    if (!any(is.finite(part$lower)) || !any(is.finite(part$upper))) {
+      next
+    }
+    # a ribbon in plotly is one filled polygon: up along the upper bound and
+    # back along the lower one
+    traces[[length(traces) + 1L]] <- list(
+      type = "scatter",
+      mode = "lines",
+      x = c(part$x, rev(part$x)),
+      y = c(part$upper, rev(part$lower)),
+      fill = "toself",
+      fillcolor = "rgba(90, 90, 90, 0.22)",
+      line = list(width = 0),
+      hoverinfo = "skip",
+      showlegend = FALSE
+    )
+  }
+  if (length(traces) == 0L) {
+    return(pl)
+  }
+
+  # the band belongs behind the curves
+  pl$x$data <- c(traces, pl$x$data)
+  pl
 }
 # peak profiles of several features as a grid (2 columns by default); every
 # panel keeps its own axes, which a plotly subplot does not

@@ -27,8 +27,9 @@ createDataTable <- function(stats, plot_ready) {
 # cell, so they are hidden and only read by the render function. The value stays
 # the sort key and the filter.
 mzTableOptions <- function(data) {
-  valueColumn <- match("pEC50", names(data))
-  hasInterval <- !is.na(valueColumn) &&
+  # DT counts the columns from 0, and the table starts with the checkbox column
+  valueColumn <- match("pEC50", names(data)) - 1L
+  hasInterval <- !is.na(valueColumn) && valueColumn >= 0L &&
     all(c("pEC50_low", "pEC50_high") %in% names(data))
 
   columnDefs <- list(

@@ -530,24 +530,28 @@ appServer <- function(input, output, session, defaults = NULL) {
       }
 
       if (length(sel) > 1L) {
-        return(ggplotly(plotCurvesOverlay(appData$res, sel,
-                                          errorbars = input$errorbars,
-                                          normalize = isTRUE(input$normalizeCompare))))
+        p <- plotCurvesOverlay(appData$res, sel,
+                               errorbars = input$errorbars,
+                               normalize = isTRUE(input$normalizeCompare))
+        return(addCurveBand(ggplotly(p), p))
       }
 
       # one feature uses the same overlay, so "normalize curves" works here too;
       # a single curve stays black like in the original curve plot
-      p_curve <- plotCurvesOverlay(appData$res, sel,
-                                   errorbars = input$errorbars,
-                                   normalize = isTRUE(input$normalizeCompare),
-                                   colour = "black") +
+      p <- plotCurvesOverlay(appData$res, sel,
+                             errorbars = input$errorbars,
+                             normalize = isTRUE(input$normalizeCompare),
+                             colour = "black")
+      band <- attr(p, "m2araBand")
+      p_curve <- p +
         labs(title = paste0("m/z = ",
                             round(
                               getMzFromMzIdx(appData$res,
                                              selected_features()[1]),
                               2)))
+      attr(p_curve, "m2araBand") <- band
 
-      ggplotly(p_curve)
+      addCurveBand(ggplotly(p_curve), p_curve)
     } else {
       dummyPlot()
     }
