@@ -47,6 +47,7 @@ plotCurvesOverlay <- function(res, mzIdxs, errorbars = "none", normalize = FALSE
   mz_vals <- as.numeric(names(fits))
 
   curve_rows <- vector("list", length(fits))
+  band_rows <- vector("list", length(fits))
   point_rows <- vector("list", length(fits))
 
   for (i in seq_along(fits)) {
@@ -59,6 +60,18 @@ plotCurvesOverlay <- function(res, mzIdxs, errorbars = "none", normalize = FALSE
       x = curve$conc,
       y = curve$intensity
     )
+
+    # how well the curve itself is determined (only drc reports a covariance)
+    band <- tryCatch(MALDIcellassay::getFittedCurveInterval(res, mzIdxs[i]),
+                     error = function(e) NULL)
+    if (!is.null(band) && any(is.finite(band$lower))) {
+      band_rows[[i]] <- tibble::tibble(
+        mz = mz,
+        x = band$conc,
+        lower = band$lower,
+        upper = band$upper
+      )
+    }
 
     stats <- singlePeakStats(res, mz)
     observed <- MALDIcellassay::getCurveData(res, mzIdxs[i])
@@ -74,9 +87,16 @@ plotCurvesOverlay <- function(res, mzIdxs, errorbars = "none", normalize = FALSE
   }
 
   curves <- dplyr::bind_rows(curve_rows)
+  bands <- dplyr::bind_rows(band_rows)
   points <- dplyr::bind_rows(point_rows)
 
   if (isTRUE(normalize)) {
+    # curve and points are scaled to their own range, as before; the band
+    # belongs to its curve and is scaled with it
+    curveRanges <- curves %>%
+      dplyr::group_by(.data$mz) %>%
+      dplyr::summarise(lo = min(.data$y, na.rm = TRUE),
+                       hi = max(.data$y, na.rm = TRUE), .groups = "drop")
     scale01 <- function(d) {
       rng <- range(d$y, na.rm = TRUE)
       if (!is.finite(diff(rng)) || diff(rng) == 0) {
@@ -92,13 +112,46 @@ plotCurvesOverlay <- function(res, mzIdxs, errorbars = "none", normalize = FALSE
     points <- dplyr::group_by(points, .data$mz) %>%
       dplyr::group_modify(~ scale01(.x)) %>%
       dplyr::ungroup()
+    if (nrow(bands) > 0L) {
+      bands <- dplyr::group_by(bands, .data$mz) %>%
+        dplyr::group_modify(function(d, key) {
+          r <- curveRanges[curveRanges$mz == key$mz, ]
+          span <- r$hi - r$lo
+          if (!is.finite(span) || span == 0) {
+            d$lower <- 0
+            d$upper <- 0
+          } else {
+            d$lower <- (d$lower - r$lo) / span
+            d$upper <- (d$upper - r$lo) / span
+          }
+          d
+        }) %>%
+        dplyr::ungroup()
+    }
   }
 
   mz_labels <- sprintf("%.2f", mz_vals)
   points$mz <- factor(sprintf("%.2f", points$mz), levels = mz_labels)
   curves$mz <- factor(sprintf("%.2f", curves$mz), levels = mz_labels)
+  if (nrow(bands) > 0L) {
+    bands$mz <- factor(sprintf("%.2f", bands$mz), levels = mz_labels)
+  }
 
-  p <- ggplot2::ggplot() +
+  # the band of the fitted curve goes first, so the curve is drawn on top of it
+  p <- ggplot2::ggplot()
+  if (nrow(bands) > 0L) {
+    p <- p +
+      ggplot2::geom_ribbon(
+        data = bands,
+        ggplot2::aes(x = .data$x, ymin = .data$lower, ymax = .data$upper,
+                     fill = .data$mz),
+        alpha = 0.18, colour = NA,
+        # the colour legend already names the feature
+        show.legend = FALSE
+      )
+  }
+
+  p <- p +
     ggplot2::geom_line(
       data = curves,
       ggplot2::aes(x = .data$x, y = .data$y, col = .data$mz),

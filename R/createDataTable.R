@@ -3,23 +3,78 @@ createDataTable <- function(stats, plot_ready) {
     # check if data is already prepared and if not show dummy table
     if (plot_ready == "FALSE") {
       #dummy data
-      return(cbind(
+      placeholder <- cbind(
         tibble(" " = rep("", 10)),
         tibble(mz = c("load", rep("", 9)),
                mzIdx = c("data", rep("", 9)),
                pEC50 = c("to display", rep("", 9)),
                R2 = c("peak", rep("", 9)),
                log2FC = c("table", rep("", 9)))
-      ))
+      )
+      return(DT::datatable(placeholder, rownames = FALSE,
+                           options = mzTableOptions(placeholder)))
     }
 
-    cbind(tibble(" " = rep("", nrow(stats))), displayStats(stats))
-
+    data <- cbind(tibble(" " = rep("", nrow(stats))), displayStats(stats))
+    DT::datatable(data, filter = "bottom", rownames = FALSE,
+                  options = mzTableOptions(data), selection = "none")
   },
-  server = FALSE,
-  filter = "bottom",
-  rownames = FALSE,
-  options = list(
+  server = FALSE
+  )
+}
+
+# options of the peak table; the interval columns are shown inside the pEC50
+# cell, so they are hidden and only read by the render function. The value stays
+# the sort key and the filter.
+mzTableOptions <- function(data) {
+  valueColumn <- match("pEC50", names(data))
+  hasInterval <- !is.na(valueColumn) &&
+    all(c("pEC50_low", "pEC50_high") %in% names(data))
+
+  columnDefs <- list(
+    list(
+      targets = 0,
+      orderable = TRUE,
+      searchable = FALSE,
+      className = "dt-center m2ara-check-col",
+      width = "20px",
+      render = DT::JS(
+        "function(data, type, row) {
+           var sel = window.m2araSelected || [];
+           var idx = parseInt(row[2], 10);
+           // sorting puts the selected features first
+           if (type === 'sort') { return sel.indexOf(idx) >= 0 ? '0' : '1'; }
+           if (type !== 'display') { return data; }
+           var checked = sel.indexOf(idx) >= 0;
+           var full = sel.length >= 4;
+           var dis = (!checked && full) ? ' disabled' : '';
+           var chk = checked ? ' checked' : '';
+           return '<input type=\"checkbox\" class=\"m2ara-check\" value=\"' +
+                  idx + '\"' + chk + dis + ' />';
+         }"
+      )
+    )
+  )
+  if (hasInterval) {
+    columnDefs <- c(columnDefs, list(
+      list(targets = valueColumn + 1L, visible = FALSE),
+      list(targets = valueColumn + 2L, visible = FALSE),
+      list(
+        targets = valueColumn,
+        render = DT::JS(sprintf(
+          "function(data, type, row) {
+             if (type !== 'display') { return data; }
+             var low = row[%d];
+             var high = row[%d];
+             var value = (data === null || data === '') ? 'NA' : data;
+             if (low === null || high === null) { return value; }
+             return value + ' [' + low + ' \\u2013 ' + high + ']';
+           }", valueColumn + 1L, valueColumn + 2L))
+      )
+    ))
+  }
+
+  list(
     searching = TRUE,
     lengthChange = FALSE,
     paging = TRUE,
@@ -28,30 +83,7 @@ createDataTable <- function(stats, plot_ready) {
     # column 0 is the checkbox for the feature comparison; the state lives in
     # the browser (window.m2araSelected, keyed by mzIdx), so paging/filtering
     # re-applies it without a server round trip
-    columnDefs = list(
-      list(
-        targets = 0,
-        orderable = TRUE,
-        searchable = FALSE,
-        className = "dt-center m2ara-check-col",
-        width = "20px",
-        render = DT::JS(
-          "function(data, type, row) {
-             var sel = window.m2araSelected || [];
-             var idx = parseInt(row[2], 10);
-             // sorting puts the selected features first
-             if (type === 'sort') { return sel.indexOf(idx) >= 0 ? '0' : '1'; }
-             if (type !== 'display') { return data; }
-             var checked = sel.indexOf(idx) >= 0;
-             var full = sel.length >= 4;
-             var dis = (!checked && full) ? ' disabled' : '';
-             var chk = checked ? ' checked' : '';
-             return '<input type=\"checkbox\" class=\"m2ara-check\" value=\"' +
-                    idx + '\"' + chk + dis + ' />';
-           }"
-        )
-      )
-    ),
+    columnDefs = columnDefs,
     # tint the rows (feature colour when comparing, neutral for a single one)
     rowCallback = DT::JS(
       "function(row, data) {
@@ -86,8 +118,6 @@ createDataTable <- function(stats, plot_ready) {
          }
        }"
     )
-  ),
-  selection = "none"
   )
 }
 # The table is for reading, not for computing: m/z keeps its decimals, the rest
