@@ -69,5 +69,13 @@ getStatistics <- function(res) {
     }
   }
 
+  # does the model describe the feature at all? a small p value says it does not
+  lackOfFit <- tryCatch(MALDIcellassay::getLackOfFit(res), error = function(e) NULL)
+  if (!is.null(lackOfFit) && any(is.finite(lackOfFit$p_value))) {
+    stats <- stats %>%
+      left_join(lackOfFit[, c("mzIdx", "p_value")] %>%
+                  rename(lackOfFit = "p_value"), by = "mzIdx")
+  }
+
   return(stats)
 }
