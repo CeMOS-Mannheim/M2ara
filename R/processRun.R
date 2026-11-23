@@ -37,11 +37,11 @@ processingSettings <- function(input) {
   )
 }
 
-# the engine of a run; settings without the field (old files, tests) use nplr
+# the engine of a run; settings without the field (old files, tests) use the default
 fitEngineOf <- function(input) {
   engine <- input$fitEngine
   if (is.null(engine) || length(engine) == 0L || is.na(engine) || !nzchar(engine)) {
-    return("nplr")
+    return("drc")
   }
   as.character(engine[[1L]])
 }
@@ -112,7 +112,7 @@ processRun <- function(spec_all, spec_idx, centroided, preprocessing, settings,
     intmat = avg$intmat,
     idx = filterVariance(apply(avg$intmat, 2, var),
                          method = settings$VarFilterMethod),
-    fitEngine = if (is.null(settings$fitEngine)) "nplr" else settings$fitEngine
+    fitEngine = if (is.null(settings$fitEngine)) "drc" else settings$fitEngine
   )
 
   progress("statistics")
@@ -144,7 +144,7 @@ processRun <- function(spec_all, spec_idx, centroided, preprocessing, settings,
       normMeth = settings$normMeth,
       binTol = settings$binTol * 1e-6,
       SinglePointRecal = settings$SinglePointRecal,
-      fitEngine = if (is.null(settings$fitEngine)) "nplr" else settings$fitEngine,
+      fitEngine = if (is.null(settings$fitEngine)) "drc" else settings$fitEngine,
       dir = dir
     )
   )

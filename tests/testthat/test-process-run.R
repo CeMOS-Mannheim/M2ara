@@ -40,7 +40,7 @@ test_that("processRun processes a dataset into a MALDIassay object", {
   stats <- getStatistics(out$res)
   expect_gt(nrow(stats), 0)
   expect_true(all(c("mz", "mzIdx", "pEC50", "R2", "log2FC", "CRS") %in% names(stats)))
-  expect_equal(MALDIcellassay::getFitEngine(out$res), "nplr")
+  expect_equal(MALDIcellassay::getFitEngine(out$res), "drc")
 })
 
 test_that("the fit engine of a run can be chosen", {

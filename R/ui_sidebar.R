@@ -112,17 +112,6 @@ appSidebar <- function(defaults) {
       )
     ),
 
-    #### curve fit ####
-    sidebarGroup(
-      "Fit",
-      selectInput(inputId = "fitEngine",
-                  label = "Engine",
-                  choices = c("nplr", "drc"),
-                  selected = defaults$fitEngine, multiple = FALSE,
-                  width = "80%") %>%
-        helper(type = "markdown", content = "fitengine")
-    ),
-
     #### alignment/binning ####
     sidebarGroup(
       "Align",

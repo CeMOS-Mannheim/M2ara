@@ -32,7 +32,7 @@ generateDefaults <- function() {
                      checkEmpty = TRUE,
                      dir = NULL,
                      peakMethod = "SuperSmoother",
-                     fitEngine = "nplr")
+                     fitEngine = "drc")
   return(defaults)
 }
 

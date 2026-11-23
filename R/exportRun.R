@@ -116,7 +116,7 @@ fitInfo <- function(res) {
   engine <- tryCatch(MALDIcellassay::getFitEngine(res),
                      error = function(e) {
                        settings <- tryCatch(res@settings, error = function(e2) NULL)
-                       if (is.null(settings$fitEngine)) "nplr" else settings$fitEngine
+                       if (is.null(settings$fitEngine)) "drc" else settings$fitEngine
                      })
   parameters <- tryCatch(getFittingParameters(res), error = function(e) NULL)
   list(

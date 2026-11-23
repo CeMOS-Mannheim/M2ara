@@ -1,5 +1,16 @@
 # M2ara 1.6.0
 
+## Curve fit
+
+- The dose-response curves are fitted with `drc` by default; `nplr`, the engine the
+  published results were produced with, is still available. The engine is a setting
+  in the **Settings** tab, is part of `settings.csv` and of the cache key, and is
+  written to `run_info.json` of an export.
+- `pEC50` is the concentration at the middle between the two asymptotes of the
+  fitted curve and is only reported when it lies inside the measured concentration
+  range. Outside it the data does not determine an EC50, so the cell stays empty;
+  with `nplr` the same rule applies.
+
 ## Concentrations
 
 - A sample sheet (CSV/TSV) maps file names to concentrations; every spectrum of a
