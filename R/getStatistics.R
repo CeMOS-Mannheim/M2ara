@@ -82,10 +82,9 @@ getStatistics <- function(res) {
                         error = function(e) NULL)
   if (!is.null(lackOfFit) && "systematic" %in% names(lackOfFit) &&
       any(is.finite(lackOfFit$systematic))) {
+    # a share like R2, so both are on the same scale
     stats <- stats %>%
-      left_join(lackOfFit[, c("mzIdx", "systematic")] %>%
-                  mutate(systematic = round(100 * .data$systematic, 1)),
-                by = "mzIdx")
+      left_join(lackOfFit[, c("mzIdx", "systematic")], by = "mzIdx")
   }
 
   # which model describes the feature: 4PL, the 5PL fallback, or no curve at all
