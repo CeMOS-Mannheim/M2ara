@@ -153,14 +153,16 @@ displayStats <- function(stats) {
   for (nm in c("Z'", "V'", "SSMD", "FZ", "FV", "FS", "CRS", "CRS_pEC50")) {
     roundColumn(nm, 2)
   }
-  # a share of the total variance, like R2
-  roundColumn("systematic", 3)
+  # the share of the total variance that is a systematic misfit, like R2
+  roundColumn("systematic_misfit", 3)
   for (nm in c("TIC", "peak_intensity", "Norm_factor", "intensity")) {
     sigColumn(nm, 3)
   }
 
   out
 }
+
+
 
 
 
