@@ -32,7 +32,8 @@ generateDefaults <- function() {
                      checkEmpty = TRUE,
                      dir = NULL,
                      peakMethod = "SuperSmoother",
-                     fitEngine = "drc")
+                     fitEngine = "drc",
+                     fitModel = "prefer4PL")
   return(defaults)
 }
 
@@ -63,5 +64,6 @@ defaultsSettingsHandler <- function(userSavedSettings = "settings.csv") {
 
   return(defaults)
 }
+
 
 

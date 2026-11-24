@@ -75,13 +75,16 @@ getStatistics <- function(res) {
     }
   }
 
-  # does the model describe the feature at all? a small p value says it does not
+  # how much of what the model misses is systematic? the p value of the test is
+  # not the answer: with 16 spectra per concentration it rejects almost every
+  # curve, however small the deviation
   lackOfFit <- tryCatch(MALDIcellassay::getLackOfFit(res),
                         error = function(e) NULL)
-  if (!is.null(lackOfFit) && any(is.finite(lackOfFit$p_value))) {
+  if (!is.null(lackOfFit) && any(is.finite(lackOfFit$systematic))) {
     stats <- stats %>%
-      left_join(lackOfFit[, c("mzIdx", "p_value")] %>%
-                  rename(lackOfFit = "p_value"), by = "mzIdx")
+      left_join(lackOfFit[, c("mzIdx", "systematic")] %>%
+                  mutate(systematic = round(100 * .data$systematic, 1)),
+                by = "mzIdx")
   }
 
   # which model describes the feature: 4PL, the 5PL fallback, or no curve at all

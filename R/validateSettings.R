@@ -29,6 +29,10 @@ validateProcessingSettings <- function(settings) {
       !settings$fitEngine %in% c("nplr", "drc")) {
     problems <- c(problems, "The fit engine has to be one of nplr and drc.")
   }
+  if (!is.null(settings$fitModel) &&
+      !settings$fitModel %in% c("prefer4PL", "best")) {
+    problems <- c(problems, "The fit model has to be one of prefer4PL and best.")
+  }
 
   problems
 }

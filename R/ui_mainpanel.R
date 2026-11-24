@@ -51,6 +51,15 @@ appMainPanel <- function(defaults) {
                                                          selected = defaults$fitEngine,
                                                          width = "100%") %>%
                                                helper(type = "markdown", content = "fitengine")
+                                      ),
+                                      column(4,
+                                             selectInput(inputId = "fitModel",
+                                                         label = "Model",
+                                                         choices = c("prefer 4PL" = "prefer4PL",
+                                                                     "best fit (AIC)" = "best"),
+                                                         selected = defaults$fitModel,
+                                                         width = "100%") %>%
+                                               helper(type = "markdown", content = "fitmodel")
                                       )
                                     )
                                 ),

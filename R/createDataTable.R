@@ -153,10 +153,8 @@ displayStats <- function(stats) {
   for (nm in c("Z'", "V'", "SSMD", "FZ", "FV", "FS", "CRS", "CRS_pEC50")) {
     roundColumn(nm, 2)
   }
-  # a p value of the lack-of-fit test is small when the model does not describe
-  # the feature, so significant digits speak louder than decimals - but three
-  # are more than a p value needs
-  sigColumn("lackOfFit", 2)
+  # the share of what the model misses that is systematic, in percent
+  roundColumn("systematic", 1)
   for (nm in c("TIC", "peak_intensity", "Norm_factor", "intensity")) {
     sigColumn(nm, 3)
   }

@@ -33,8 +33,19 @@ processingSettings <- function(input) {
     # the unit rescales the concentrations, so it changes the fitted values
     concUnits = input$concUnits,
     # the engine of the dose-response curves, see MALDIcellassay::fitCurve()
-    fitEngine = fitEngineOf(input)
+    fitEngine = fitEngineOf(input),
+    # how the curve family is chosen: 4PL whenever it fits, or the best by AIC
+    fitModel = fitModelOf(input)
   )
+}
+
+# the model choice of a run; settings without the field use the 4PL
+fitModelOf <- function(input) {
+  model <- input$fitModel
+  if (is.null(model) || length(model) == 0L || is.na(model) || !nzchar(model)) {
+    return("prefer4PL")
+  }
+  as.character(model[[1L]])
 }
 
 # the engine of a run; settings without the field (old files, tests) use the default
@@ -119,6 +130,7 @@ processRun <- function(spec_all, spec_idx, centroided, preprocessing, settings,
       intmat = singleMat,
       idx = fitIdx,
       fitEngine = engine,
+      fitModel = if (is.null(settings$fitModel)) "prefer4PL" else settings$fitModel,
       conc = attr(singleMat, "conc")
     )
   } else {
