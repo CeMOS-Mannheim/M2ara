@@ -154,11 +154,12 @@ displayStats <- function(stats) {
     roundColumn(nm, 2)
   }
   # the share of what the model misses that is systematic, in percent
-  roundColumn("systematic", 1)
+  roundColumn("systematic", 2)
   for (nm in c("TIC", "peak_intensity", "Norm_factor", "intensity")) {
     sigColumn(nm, 3)
   }
 
   out
 }
+
 
