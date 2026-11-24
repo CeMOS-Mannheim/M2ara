@@ -141,10 +141,9 @@ processJobProgress <- function(job) {
 }
 
 processJobDone <- function(job) {
-  # the result file is the reliable signal: the child writes it last, and
-  # is_alive() of the callr handle can stay TRUE in a running session even after
-  # the child has finished
-  file.exists(job$result_file) || !isTRUE(job$job$is_alive())
+  # the marker next to the result is the reliable signal: is_alive() of the callr
+  # handle can stay TRUE in a running session even after the child has finished
+  jobResultReady(job) || !isTRUE(job$job$is_alive())
 }
 
 # result of a finished job: list(ok = TRUE, res = ...) / list(ok = FALSE, error = ...)
@@ -164,8 +163,8 @@ processJobCancel <- function(job) {
 }
 
 processJobCleanup <- function(job) {
-  unlink(c(job$data_file, job$result_file, job$progress_file,
-           job$stdout_file, job$stderr_file))
+  unlink(c(job$data_file, job$result_file, jobResultMarker(job$result_file),
+           job$progress_file, job$stdout_file, job$stderr_file))
   invisible(NULL)
 }
 
