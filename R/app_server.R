@@ -15,13 +15,9 @@ appServer <- function(input, output, session, defaults = NULL) {
     showNotification("Settings restored from the link.", duration = 8, type = "message")
   }
 
-  # the run itself, its progress and the cache key
+  # the run itself and the cache key
   loading <- reactiveVal(FALSE)
-  process_status <- reactiveVal(NULL)
   process_cache_key <- reactiveVal(NULL)
-  # set by the cancel button, read by the next progress report of the run
-  run_cancel <- new.env(parent = emptyenv())
-  run_cancel$requested <- FALSE
 
   appData <- selectDir(appData, input, output, defaults = defaults, session = session)
 
@@ -171,38 +167,9 @@ appServer <- function(input, output, session, defaults = NULL) {
   }, ignoreInit = TRUE)
 
   ### progress of the run ####
-  # the bar is visible while a run is going on, the cancel button as well
-  output$processBusy <- reactive({ isTRUE(loading()) })
-  outputOptions(output, "processBusy", suspendWhenHidden = FALSE)
-  output$processRunning <- reactive({ isTRUE(loading()) })
-  outputOptions(output, "processRunning", suspendWhenHidden = FALSE)
-
-  output$processStatus <- renderUI({
-    status <- process_status()
-    if (is.null(status)) {
-      return(NULL)
-    }
-
-    tagList(
-      div(class = "progress", style = "height: 16px; margin-bottom: 4px;",
-          div(class = "progress-bar progress-bar-striped active",
-              role = "progressbar",
-              style = sprintf("width: %d%%;", max(2, status$percent)),
-              sprintf("%d%%", status$percent))),
-      tags$small(status$label)
-    )
-  })
-
-  # the run is synchronous, so the button only sets a flag: the next progress
-  # report of the pipeline stops it - between two spectra or two fits, not in the
-  # middle of one
-  observeEvent(input$cancelProcess, {
-    if (!isTRUE(loading())) {
-      return()
-    }
-    run_cancel$requested <- TRUE
-    showNotification("Cancelling at the next step ...", type = "warning", duration = 4)
-  })
+  # The bar is fed by a custom message (see app.js and the process observer):
+  # messages go over the websocket immediately, while a rendered output is only
+  # sent when the running observer returns - which is after the run.
 
   ### process spectra: loads the spectra if necessary and processes them ####
   observeEvent(input$process, {
@@ -300,55 +267,46 @@ appServer <- function(input, output, session, defaults = NULL) {
         message(m2araTimeNow(), " start processing...\n")
       }
 
-      # the run happens in this process: the pipeline reports its stages, and the
-      # browser gets them because the event loop is pumped after every report.
-      # A run that blocks the interface for a minute is a fair trade for not having
-      # to send the spectra, the progress and the result through a second process.
+      # the run happens in this process. The bar is fed by a custom message: it
+      # goes over the websocket immediately, while a rendered output would only be
+      # sent when this observer returns - after the run.
       showM2araSpinner()
       loading(TRUE)
-      run_cancel$requested <- FALSE
       run_percent <- 0
 
-      report <- function(stage, done = NA, total = NA) {
-        if (isTRUE(run_cancel$requested)) {
-          stop(structure(class = c("m2ara_cancelled", "error", "condition"),
-                         list(message = "cancelled", call = NULL)))
-        }
-        p <- runProgress(stage, done, total, previous = run_percent)
-        run_percent <<- p$percent
-        process_status(list(percent = p$percent, label = p$label))
-        # without this the browser shows nothing until the run is over
-        later::run_now()
-        invisible(NULL)
-      }
+      tryCatch(
+        {
+          report <- function(stage, done = NA, total = NA) {
+            p <- runProgress(stage, done, total, previous = run_percent)
+            run_percent <<- p$percent
+            session$sendCustomMessage("m2ara_progress",
+                                      list(percent = p$percent, label = p$label))
+            invisible(NULL)
+          }
 
-      out <- tryCatch(
-        if (refit) {
-          report("fit")
-          list(ok = TRUE, res = refitAssay(appData$res, settings), summary = NULL)
-        } else {
-          loadAndProcess(
-            input = input,
-            folder = appData$selected_dir,
-            mapping = appData$mapping,
-            settings = settings,
-            progress = report
-          )
+          out <- if (refit) {
+            report("fit")
+            list(ok = TRUE, res = refitAssay(appData$res, settings), summary = NULL)
+          } else {
+            loadAndProcess(
+              input = input,
+              folder = appData$selected_dir,
+              mapping = appData$mapping,
+              settings = settings,
+              progress = report
+            )
+          }
         },
-        m2ara_cancelled = function(e) list(ok = FALSE, cancelled = TRUE),
-        error = function(e) list(ok = FALSE, error = "fitErrorOther",
-                                 problem = conditionMessage(e))
+        error = function(e) {
+          out <<- list(ok = FALSE, error = "fitErrorOther",
+                       problem = conditionMessage(e))
+        },
+        finally = {
+          session$sendCustomMessage("m2ara_progress", list(done = TRUE))
+          hideM2araSpinner()
+          loading(FALSE)
+        }
       )
-
-      process_status(NULL)
-      hideM2araSpinner()
-      loading(FALSE)
-
-      if (isTRUE(out$cancelled)) {
-        message(m2araTimeNow(), " cancelled\n")
-        showNotification("Processing cancelled.", type = "warning", duration = 5)
-        return()
-      }
 
       if (!isTRUE(out$ok)) {
         reason <- if (is.null(out$error) || length(out$error) == 0L) {
@@ -402,7 +360,6 @@ appServer <- function(input, output, session, defaults = NULL) {
                                   stats = getStatistics(out$res))
         },
         finally = {
-          process_status(NULL)
           hideM2araSpinner()
           loading(FALSE)
         }

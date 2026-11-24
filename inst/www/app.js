@@ -223,3 +223,23 @@ function m2araInit() {
 }
 
 m2araInit();
+
+// Progress of a running process ------------------------------------------------
+//
+// The bar is fed by a custom message from the server, not by an output: a run
+// blocks the server, and outputs are only sent when it is over - a message goes
+// out over the websocket immediately.
+Shiny.addCustomMessageHandler('m2ara_progress', function (msg) {
+  var box = document.getElementById('m2ara-progress');
+  if (!box) { return; }
+  if (msg.done) {
+    box.style.display = 'none';
+    return;
+  }
+  box.style.display = 'block';
+  var bar = box.querySelector('.m2ara-progress-bar');
+  var label = box.querySelector('.m2ara-progress-label');
+  var percent = Math.max(2, Math.round(msg.percent));
+  if (bar) { bar.style.width = percent + '%'; bar.textContent = percent + '%'; }
+  if (label) { label.textContent = msg.label || ''; }
+});

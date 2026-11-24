@@ -138,21 +138,13 @@ appSidebar <- function(defaults) {
     createActionButton(inputId = "process",
                        label = "Process spectra",
                        icon = "redo"),
-    # the status is also shown while the spectra are read (synchronous), the
-    # cancel button only exists for the background job
-    conditionalPanel(
-      condition = "output.processBusy",
-      div(style = "margin-bottom: 8px;",
-          uiOutput("processStatus"),
-          conditionalPanel(
-            condition = "output.processRunning",
-            actionButton("cancelProcess", "Cancel run",
-                         icon = icon("stop"),
-                         class = "btn-sm",
-                         style = "margin-top: 4px;")
-          )
-      )
-    ),
+    # the bar is filled by a custom message from the server (see app.js): a run
+    # blocks the server, and a rendered output would only arrive after it is over
+    div(id = "m2ara-progress", style = "display: none; margin-bottom: 8px;",
+        div(class = "progress", style = "height: 16px; margin-bottom: 4px;",
+            div(class = "m2ara-progress-bar progress-bar progress-bar-striped active",
+                role = "progressbar", style = "width: 2%;", "0%")),
+        tags$small(class = "m2ara-progress-label", "")),
     uiOutput("datasetCard"),
     textOutput("info3", inline = FALSE),
     width = 2L)
