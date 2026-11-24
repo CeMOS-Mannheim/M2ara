@@ -112,7 +112,15 @@ datasetCardUi <- function(appData, input, running = FALSE, loading = FALSE) {
 
   entries <- datasetEntryCount(appData$selected_dir)
 
-  spectra <- length(appData$spec_all)
+  # the spectra are read in the background process and never live here; the run
+  # reports how many there were
+  spectra <- if (!is.null(appData$spec_all)) {
+    length(appData$spec_all)
+  } else if (!is.null(appData$n_spectra)) {
+    appData$n_spectra
+  } else {
+    0L
+  }
   features <- if (is.null(appData$stats)) 0L else nrow(appData$stats)
 
   facts <- c(

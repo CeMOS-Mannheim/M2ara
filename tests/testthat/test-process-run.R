@@ -175,7 +175,7 @@ test_that("processRunAsync runs the pipeline in a background process", {
   }
 
   expect_true(processJobDone(job))
-  expect_equal(processJobProgress(job), "done")
+  expect_equal(processJobProgress(job)$stage, "done")
 
   out <- processJobResult(job)
   expect_true(isTRUE(out$ok))

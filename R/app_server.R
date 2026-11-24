@@ -242,58 +242,9 @@ appServer <- function(input, output, session, defaults = NULL) {
         return()
       }
 
-      # 2) the spectra for this folder are not in memory yet: read them first
-      if (is.null(appData$spec_all)) {
-        showM2araSpinner()
-        showNotification(spectraLoadingLabel(appData$selected_dir, input$fileFormat),
-                         id = "m2araLoad", duration = NULL, type = "message",
-                         closeButton = FALSE)
-        # the files are read synchronously, so at least say what is going on
-        loading(TRUE)
-        process_status(list(percent = 0,
-                            label = spectraLoadingLabel(appData$selected_dir,
-                                                       input$fileFormat)))
-        message(m2araTimeNow(), " loading spectra...\n")
-        # reading the files is synchronous, so nothing can repaint while it runs;
-        # whatever happens, the spinner and the message have to go afterwards
-        appData <- tryCatch(
-          loadSpectraData(input, appData, mapping = appData$mapping),
-          error = function(cond) {
-            showNotification(paste0("Reading the spectra failed: ",
-                                    conditionMessage(cond)),
-                             type = "error", duration = 15)
-            appData
-          },
-          finally = {
-            loading(FALSE)
-            process_status(NULL)
-            removeNotification("m2araLoad")
-          }
-        )
-        if (!identical(appData$info_state, "loaded")) {
-          hideM2araSpinner()
-          return()
-        }
-      }
-
-      # change concentrations according to the unit of the UI
-      appData <- setConcentrationUnit(appData, input)
-
-      # the normalization m/z has to be inside the measured range
-      if (is.null(appData$mz_range)) {
-        appData$mz_range <- spectraMassRange(appData$spec_all)
-      }
-      mzRange <- appData$mz_range
-      if (!is.null(mzRange) &&
-          (settings$normMz < mzRange[1L] || settings$normMz > mzRange[2L])) {
-        showNotification(
-          sprintf(paste("The normalization m/z (%.2f) is outside the measured range",
-                        "(%.1f - %.1f Da). The run continues, but check the setting."),
-                  settings$normMz, mzRange[1L], mzRange[2L]),
-          type = "warning", duration = 15)
-      }
-
-      # 3) process in a background process
+      # 2) the run happens in a background process, including reading the
+      # spectra: that is the longest step, it reports progress per spectrum and
+      # the app stays responsive while it runs
       showM2araSpinner()
       showNotification("Processing started. Please wait.",
                        duration = 5,
@@ -301,16 +252,12 @@ appServer <- function(input, output, session, defaults = NULL) {
       message(m2araTimeNow(), " start processing...\n")
 
 
-      # no cached result: run the pipeline in a background process, the poll
-      # observer below reports progress and collects the result
       job <- tryCatch(
-        processRunAsync(
-          spec_all = appData$spec_all,
-          spec_idx = appData$spec_idx,
-          centroided = appData$centroided,
-          preprocessing = appData$preprocessing,
-          settings = settings,
-          dir = appData$selected_dir
+        processFolderAsync(
+          folder = appData$selected_dir,
+          input = inputSnapshot(input),
+          mapping = appData$mapping,
+          settings = settings
         ),
         error = function(e) {
           message("could not start the processing job: ", conditionMessage(e))
@@ -404,11 +351,44 @@ appServer <- function(input, output, session, defaults = NULL) {
     if (!isTRUE(out$ok)) {
       process_status(NULL)
       hideM2araSpinner()
-      setInfoState(appData, switch(out$error,
+      # the child reads the folder, so a load problem is reported the same way as
+      # a failing fit
+      reason <- if (is.null(out$error) || length(out$error) == 0L) {
+        "fitErrorOther"
+      } else {
+        as.character(out$error)[[1L]]
+      }
+      setInfoState(appData, switch(reason,
+                                   loadErrorNum = "loadErrorNum",
+                                   loadErrorFormat = "loadErrorFormat",
+                                   loadErrorUniqueMz = "loadErrorUniqueMz",
+                                   loadErrorMapping = "loadErrorMapping",
                                    recal = "fitErrorRecal",
                                    norm = "fitErrorNorm",
                                    "fitErrorOther"))
+      if (!is.null(out$problem) && nzchar(out$problem)) {
+        appData$load_problem <- out$problem
+        showNotification(out$problem, type = "error", duration = 20)
+      }
       return()
+    }
+
+    # what the spectra said, now reported by the child instead of the loader
+    appData$n_spectra <- out$summary$spectra
+    appData$mz_range <- out$summary$mzRange
+    appData$centroided <- isTRUE(out$summary$centroided)
+    appData$skipped <- out$summary$skipped
+
+    # the normalization m/z has to be inside the measured range
+    mzRange <- appData$mz_range
+    normMz <- tryCatch(processingSettings(input)$normMz, error = function(e) NULL)
+    if (!is.null(normMz) && !is.null(mzRange) &&
+        (normMz < mzRange[1L] || normMz > mzRange[2L])) {
+      showNotification(
+        sprintf(paste("The normalization m/z (%.2f) is outside the measured range",
+                      "(%.1f - %.1f Da). The run continues, but check the setting."),
+                normMz, mzRange[1L], mzRange[2L]),
+        type = "warning", duration = 15)
     }
 
     # the result is here, but the statistics and the cache still take a moment: the
@@ -1097,7 +1077,7 @@ appServer <- function(input, output, session, defaults = NULL) {
   # concentration mapping by an external sample sheet
 
 
-  exportTestValues(numSpec = length(appData$spec_all),
+  exportTestValues(numSpec = if (!is.null(appData$spec_all)) length(appData$spec_all) else appData$n_spectra,
                    isSpectrumList = MALDIquant::isMassSpectrumList(appData$spec_all),
                    infoState =  appData$info_state,
                    showPlot = appData$show_plot,

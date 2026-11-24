@@ -1,4 +1,4 @@
-loadSpectraData <- function(input, appData, mapping) {
+loadSpectraData <- function(input, appData, mapping, progress = NULL) {
   if (appData$info_state %in% c("dir_set",
                                 "loadErrorNum",
                                 "loadErrorFormat")) {
@@ -36,6 +36,9 @@ loadSpectraData <- function(input, appData, mapping) {
 
     if (!checkSpecNamesFormat(appData$selected_dir, input$fileFormat)) {
       warning("Could not find data with '", input$fileFormat, "' file format.\n")
+      appData$load_problem <- paste0(
+        "Wrong file format: the folder holds no '", input$fileFormat,
+        "' data. Check the format or pick another folder.")
       setInfoState(appData, "loadErrorFormat")
       hideM2araSpinner()
       return()
@@ -54,7 +57,8 @@ loadSpectraData <- function(input, appData, mapping) {
              skipped <- basename(dirs)[!isDataset]
              appData$skipped <- skipped
              spec_raw <- loadSpectra(appData$selected_dir,
-                                     filter = c(skipped, appData$excluded_files))
+                                     filter = c(skipped, appData$excluded_files),
+                                     progress = progress)
              # at the moment we assume Bruker flex data to always be continuous
              appData$centroided <- FALSE
            },
@@ -80,7 +84,8 @@ loadSpectraData <- function(input, appData, mapping) {
              spec_raw <- withCallingHandlers(
                loadSpectraMzML(appData$selected_dir,
                                filter = c(skipped, appData$excluded_files),
-                               centroided = centroided),
+                               centroided = centroided,
+                               progress = progress),
                warning = function(w) {
                  if (grepl("tag is not supported", conditionMessage(w), fixed = TRUE)) {
                    invokeRestart("muffleWarning")

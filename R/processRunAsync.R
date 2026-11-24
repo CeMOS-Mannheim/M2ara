@@ -124,13 +124,20 @@ processJobLog <- function(job) {
   paste(utils::tail(lines, 8), collapse = "\n")
 }
 
-# last reported stage ("queued", "preprocess", ..., "done")
+# last reported stage ("queued", "load", "preprocess", ..., "done") and, when the
+# line carries them, the counters of that stage ("load|12|88")
 processJobProgress <- function(job) {
   stages <- tryCatch(readLines(job$progress_file, warn = FALSE), error = function(e) character())
   if (length(stages) == 0L) {
-    return("queued")
+    return(list(stage = "queued", done = NA_integer_, total = NA_integer_))
   }
-  trimws(stages[[length(stages)]])
+  last <- trimws(stages[[length(stages)]])
+  parts <- strsplit(last, "|", fixed = TRUE)[[1L]]
+  list(
+    stage = trimws(parts[[1L]]),
+    done = if (length(parts) >= 2L) suppressWarnings(as.integer(parts[[2L]])) else NA_integer_,
+    total = if (length(parts) >= 3L) suppressWarnings(as.integer(parts[[3L]])) else NA_integer_
+  )
 }
 
 processJobDone <- function(job) {
@@ -164,6 +171,7 @@ processStageLabel <- function(stage) {
   switch(
     stage,
     queued = "Starting ...",
+    load = "Reading the spectra ...",
     start = "Preparing data ...",
     preprocess = "Preprocessing spectra ...",
     aggregate = "Calculating average spectra ...",
@@ -183,12 +191,13 @@ processStageRange <- function(stage) {
   switch(
     stage,
     queued = c(0, 2),
-    start = c(2, 5),
-    preprocess = c(5, 15),
-    aggregate = c(15, 30),
-    intensity = c(30, 35),
-    fit = c(35, 85),
-    statistics = c(85, 98),
+    load = c(2, 45),
+    start = c(45, 47),
+    preprocess = c(47, 55),
+    aggregate = c(55, 65),
+    intensity = c(65, 68),
+    fit = c(68, 92),
+    statistics = c(92, 98),
     done = c(100, 100),
     c(0, 100)
   )
@@ -208,12 +217,17 @@ processJobCounters <- function(job) {
 
 # current progress: stage, counters and the overall percentage
 processJobStatus <- function(job) {
-  stage <- processJobProgress(job)
-  counters <- processJobCounters(job)
+  reported <- processJobProgress(job)
+  stage <- reported$stage
+  counters <- list(done = reported$done, total = reported$total)
+  if (is.na(counters$done)) {
+    # the fitting counts are written by calculateCurveFit() to stdout
+    counters <- processJobCounters(job)
+  }
   range <- processStageRange(stage)
 
   fraction <- 0
-  if (identical(stage, "fit") && !is.na(counters$total) && counters$total > 0) {
+  if (stage %in% c("load", "fit") && !is.na(counters$total) && counters$total > 0) {
     fraction <- min(1, counters$done / counters$total)
   }
 
