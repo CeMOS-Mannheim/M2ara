@@ -174,17 +174,21 @@ processStageLabel <- function(stage) {
     stage
   )
 }
-# percentage range of the overall progress for each stage
+# percentage range of the overall progress for each stage. The weights follow the
+# measured shares of the reference runs (Weigt2018, 705 features): aggregating the
+# spectra 7 %, extracting intensities 3 %, fitting 20 s, peak statistics 3 s.
+# Loading the spectra and writing the cache are not part of this scale - both run
+# outside the child process (see the note at processJobStatus).
 processStageRange <- function(stage) {
   switch(
     stage,
     queued = c(0, 2),
     start = c(2, 5),
-    preprocess = c(5, 20),
-    aggregate = c(20, 45),
-    intensity = c(45, 50),
-    fit = c(50, 90),
-    statistics = c(90, 100),
+    preprocess = c(5, 15),
+    aggregate = c(15, 30),
+    intensity = c(30, 35),
+    fit = c(35, 85),
+    statistics = c(85, 98),
     done = c(100, 100),
     c(0, 100)
   )

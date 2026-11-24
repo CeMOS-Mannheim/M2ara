@@ -254,10 +254,22 @@ appServer <- function(input, output, session, defaults = NULL) {
                             label = spectraLoadingLabel(appData$selected_dir,
                                                        input$fileFormat)))
         message(m2araTimeNow(), " loading spectra...\n")
-        appData <- loadSpectraData(input, appData, mapping = appData$mapping)
-        loading(FALSE)
-        process_status(NULL)
-        removeNotification("m2araLoad")
+        # reading the files is synchronous, so nothing can repaint while it runs;
+        # whatever happens, the spinner and the message have to go afterwards
+        appData <- tryCatch(
+          loadSpectraData(input, appData, mapping = appData$mapping),
+          error = function(cond) {
+            showNotification(paste0("Reading the spectra failed: ",
+                                    conditionMessage(cond)),
+                             type = "error", duration = 15)
+            appData
+          },
+          finally = {
+            loading(FALSE)
+            process_status(NULL)
+            removeNotification("m2araLoad")
+          }
+        )
         if (!identical(appData$info_state, "loaded")) {
           hideM2araSpinner()
           return()
@@ -371,11 +383,11 @@ appServer <- function(input, output, session, defaults = NULL) {
     job_log <- processJobLog(job)
     processJobCleanup(job)
     process_job(NULL)
-    process_status(NULL)
     process_console_bucket(-1L)
-    hideM2araSpinner()
 
     if (is.null(out)) {
+      process_status(NULL)
+      hideM2araSpinner()
       setInfoState(appData, "fitErrorOther")
       if (nzchar(job_log)) {
         message("processing failed:\n", job_log)
@@ -390,6 +402,8 @@ appServer <- function(input, output, session, defaults = NULL) {
     }
 
     if (!isTRUE(out$ok)) {
+      process_status(NULL)
+      hideM2araSpinner()
       setInfoState(appData, switch(out$error,
                                    recal = "fitErrorRecal",
                                    norm = "fitErrorNorm",
@@ -397,13 +411,24 @@ appServer <- function(input, output, session, defaults = NULL) {
       return()
     }
 
-    processCachePut(process_cache_key(),
-                    value = list(res = out$res,
-                                 centroided = isTRUE(appData$centroided)),
-                    dir = appData$selected_dir)
-    cache_refresh(cache_refresh() + 1L)
-    appData <- storeResults(appData, res = out$res, input,
-                            stats = getStatistics(out$res))
+    # the result is here, but the statistics and the cache still take a moment: the
+    # bar stays visible and says so instead of reaching 100 % and leaving work behind
+    process_status(list(percent = 98, label = "Saving the result ..."))
+    tryCatch(
+      {
+        processCachePut(process_cache_key(),
+                        value = list(res = out$res,
+                                     centroided = isTRUE(appData$centroided)),
+                        dir = appData$selected_dir)
+        cache_refresh(cache_refresh() + 1L)
+        appData <- storeResults(appData, res = out$res, input,
+                                stats = getStatistics(out$res))
+      },
+      finally = {
+        process_status(NULL)
+        hideM2araSpinner()
+      }
+    )
     session$sendCustomMessage("m2ara_reset_selection", list())
     applyPendingSelection()
     updateActionButton(inputId = "process", label = "Re-process")
