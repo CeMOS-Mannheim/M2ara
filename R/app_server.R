@@ -331,7 +331,6 @@ appServer <- function(input, output, session, defaults = NULL) {
 
     if (!processJobDone(job)) {
       status <- processJobStatus(job)
-      }
       label <- processStageLabel(status$stage)
       if (!is.na(status$total) && status$total > 0) {
         label <- sprintf("%s %d/%d", label, status$done, status$total)
