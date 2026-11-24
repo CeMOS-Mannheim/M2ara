@@ -119,7 +119,10 @@ processRun <- function(spec_all, spec_idx, centroided, preprocessing, settings,
   )
 
   progress("fit")
-  fitIdx <- filterVariance(apply(avg$intmat, 2, var),
+  # the variance per feature decides which curves are fitted; keeping it allows a
+  # refit with another engine or model without reading the spectra again
+  featureVariance <- apply(avg$intmat, 2, var)
+  fitIdx <- filterVariance(featureVariance,
                            method = settings$VarFilterMethod)
   engine <- if (is.null(settings$fitEngine)) "drc" else settings$fitEngine
   if (identical(engine, "drc")) {
@@ -172,6 +175,7 @@ processRun <- function(spec_all, spec_idx, centroided, preprocessing, settings,
       binTol = settings$binTol * 1e-6,
       SinglePointRecal = settings$SinglePointRecal,
       fitEngine = if (is.null(settings$fitEngine)) "drc" else settings$fitEngine,
+      featureVariance = featureVariance,
       dir = dir
     )
   )

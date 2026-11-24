@@ -246,19 +246,35 @@ appServer <- function(input, output, session, defaults = NULL) {
       # spectra: that is the longest step, it reports progress per spectrum and
       # the app stays responsive while it runs
       showM2araSpinner()
-      showNotification("Processing started. Please wait.",
-                       duration = 5,
-                       type = "message")
-      message(m2araTimeNow(), " start processing...\n")
 
+      # only the engine, the model and the variance filter changed? Everything
+      # before them is in the result, so the curves can be fitted again without
+      # reading the spectra - a second instead of a minute
+      refit <- !is.null(appData$res) &&
+        refitOnly(appData$run_signature$settings, settings)
+
+      if (refit) {
+        showNotification("Fitting the curves again with the new settings ...",
+                         duration = 5, type = "message")
+        message(m2araTimeNow(), " refit only, the spectra stay as they are\n")
+      } else {
+        showNotification("Processing started. Please wait.",
+                         duration = 5,
+                         type = "message")
+        message(m2araTimeNow(), " start processing...\n")
+      }
 
       job <- tryCatch(
-        processFolderAsync(
-          folder = appData$selected_dir,
-          input = inputSnapshot(input),
-          mapping = appData$mapping,
-          settings = settings
-        ),
+        if (refit) {
+          refitAsync(appData$res, settings)
+        } else {
+          processFolderAsync(
+            folder = appData$selected_dir,
+            input = inputSnapshot(input),
+            mapping = appData$mapping,
+            settings = settings
+          )
+        },
         error = function(e) {
           message("could not start the processing job: ", conditionMessage(e))
           NULL

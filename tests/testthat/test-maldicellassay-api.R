@@ -14,7 +14,14 @@ test_that("the MALDIcellassay internals used by M2ara are unchanged", {
     ".detectPeaks" = c("spec", "SNR", "method", "halfWindowSize"),
     ".preprocess" = c("peaks_single", "spec", "SinglePointRecal", "normMz",
                       "normTol", "normMeth", "alignTol", "allowNoMatches",
-                      "verbose")
+                      "verbose"),
+    # a refit takes the goodness, the fold change and the effect concentration
+    # from the fitted models
+    ".fitGoodness" = "model",
+    "calculateFC" = "model",
+    ".getEstimates" = c("model", "target"),
+    "stopIfNotIsMALDIassay" = "object",
+    "singleSpectraMatrix" = "peaks"
   )
 
   for (fun in names(expected)) {
@@ -39,7 +46,10 @@ test_that("M2ara does not use MALDIcellassay internals beyond the guarded ones",
 
   used <- sub("MALDIcellassay:::", "", used)
   guarded <- c(".repairMetaData", ".aggregateSpectra", "calculatePeakStatistics",
-               ".detectPeaks", ".preprocess")
+               ".detectPeaks", ".preprocess", ".fitGoodness", "calculateFC",
+               ".getEstimates", "stopIfNotIsMALDIassay", "singleSpectraMatrix")
 
   expect_length(setdiff(used, guarded), 0L)
 })
+
+
