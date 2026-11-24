@@ -1,3 +1,23 @@
+# Path of the sources when M2ara is loaded from a checkout (development), NULL
+# for an installed package: a background process then uses the installed one.
+processDevelopmentPath <- function() {
+  ns <- tryCatch(asNamespace("M2ara"), error = function(e) NULL)
+  if (is.null(ns)) {
+    return(NULL)
+  }
+  path <- tryCatch(getNamespaceInfo(ns, "path"), error = function(e) NULL)
+  if (is.null(path) || !dir.exists(path)) {
+    return(NULL)
+  }
+  # an installed package has R/M2ara.rdb, a checkout has R/*.R sources
+  r_dir <- file.path(path, "R")
+  is_source <- dir.exists(r_dir) && length(list.files(r_dir, pattern = "\\.R$")) > 0L
+  if (!is_source) {
+    return(NULL)
+  }
+  path
+}
+
 # One button: as soon as a folder is selected, "Process spectra" loads the
 # spectra (if necessary) and processes them.
 handleButtonStatus <- function(appData) {

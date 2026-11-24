@@ -68,6 +68,8 @@ fitEngineOf <- function(input) {
 #         list(ok = FALSE, error = "recal"|"norm"|"other")
 processRun <- function(spec_all, spec_idx, centroided, preprocessing, settings,
                        dir = NULL, progress = function(step) NULL) {
+  # the caller may want only the stage, or the counter as well
+  progress <- adaptProgress(progress)
   progress("start")
 
   spec_all <- MALDIcellassay:::.repairMetaData(spec_all)
@@ -125,6 +127,9 @@ processRun <- function(spec_all, spec_idx, centroided, preprocessing, settings,
   fitIdx <- filterVariance(featureVariance,
                            method = settings$VarFilterMethod)
   engine <- if (is.null(settings$fitEngine)) "drc" else settings$fitEngine
+  # the fitting reports how far it is through the progress channel, so nobody has
+  # to read the console of the child while it writes it
+  fitProgress <- function(done, total) progress("fit", done, total)
   if (identical(engine, "drc")) {
     # every single spectrum is fitted, so the covariance of the fit describes the
     # precision of a measurement instead of the one of a concentration mean
@@ -134,14 +139,16 @@ processRun <- function(spec_all, spec_idx, centroided, preprocessing, settings,
       idx = fitIdx,
       fitEngine = engine,
       fitModel = if (is.null(settings$fitModel)) "prefer4PL" else settings$fitModel,
-      conc = attr(singleMat, "conc")
+      conc = attr(singleMat, "conc"),
+      progress = fitProgress
     )
   } else {
     # nplr is kept for the published results and stays on the concentration means
     fits <- calculateCurveFit(
       intmat = avg$intmat,
       idx = fitIdx,
-      fitEngine = engine
+      fitEngine = engine,
+      progress = fitProgress
     )
   }
 
@@ -151,6 +158,7 @@ processRun <- function(spec_all, spec_idx, centroided, preprocessing, settings,
     singlePeaks = singlePeaks,
     spec = prc$spec
   )
+  progress("statistics_done")
 
   res <- new(
     "MALDIassay",

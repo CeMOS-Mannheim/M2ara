@@ -15,12 +15,13 @@ appServer <- function(input, output, session, defaults = NULL) {
     showNotification("Settings restored from the link.", duration = 8, type = "message")
   }
 
-  # background processing job and its cache key
-  process_job <- reactiveVal(NULL)
+  # the run itself, its progress and the cache key
   loading <- reactiveVal(FALSE)
   process_status <- reactiveVal(NULL)
-  process_console_bucket <- reactiveVal(-1L)
   process_cache_key <- reactiveVal(NULL)
+  # set by the cancel button, read by the next progress report of the run
+  run_cancel <- new.env(parent = emptyenv())
+  run_cancel$requested <- FALSE
 
   appData <- selectDir(appData, input, output, defaults = defaults, session = session)
 
@@ -110,7 +111,7 @@ appServer <- function(input, output, session, defaults = NULL) {
     # pressing Process is also how a failed load is retried, so a usable folder
     # is enough - the error states must not lock the button
     ready <- hasUsableDir(appData$selected_dir)
-    busy <- isTRUE(loading()) || !is.null(process_job())
+    busy <- isTRUE(loading())
     shinyjs::toggleState("process", condition = ready && !busy)
   })
 
@@ -124,7 +125,7 @@ appServer <- function(input, output, session, defaults = NULL) {
   ### dataset card in the sidebar #####
   output$datasetCard <- renderUI({
     datasetCardUi(appData, input,
-                    running = !is.null(process_job()),
+                    running = isTRUE(loading()),
                     loading = isTRUE(loading()))
   })
 
@@ -169,10 +170,45 @@ appServer <- function(input, output, session, defaults = NULL) {
     }
   }, ignoreInit = TRUE)
 
+  ### progress of the run ####
+  # the bar is visible while a run is going on, the cancel button as well
+  output$processBusy <- reactive({ isTRUE(loading()) })
+  outputOptions(output, "processBusy", suspendWhenHidden = FALSE)
+  output$processRunning <- reactive({ isTRUE(loading()) })
+  outputOptions(output, "processRunning", suspendWhenHidden = FALSE)
+
+  output$processStatus <- renderUI({
+    status <- process_status()
+    if (is.null(status)) {
+      return(NULL)
+    }
+
+    tagList(
+      div(class = "progress", style = "height: 16px; margin-bottom: 4px;",
+          div(class = "progress-bar progress-bar-striped active",
+              role = "progressbar",
+              style = sprintf("width: %d%%;", max(2, status$percent)),
+              sprintf("%d%%", status$percent))),
+      tags$small(status$label)
+    )
+  })
+
+  # the run is synchronous, so the button only sets a flag: the next progress
+  # report of the pipeline stops it - between two spectra or two fits, not in the
+  # middle of one
+  observeEvent(input$cancelProcess, {
+    if (!isTRUE(loading())) {
+      return()
+    }
+    run_cancel$requested <- TRUE
+    showNotification("Cancelling at the next step ...", type = "warning", duration = 4)
+  })
+
   ### process spectra: loads the spectra if necessary and processes them ####
   observeEvent(input$process, {
-    # a second job while one is running would orphan the first one
-    if (!is.null(process_job())) {
+    # the run blocks this process, so a second one cannot start anyway - but a
+    # click while it runs must not queue up
+    if (isTRUE(loading())) {
       showNotification("Processing is already running.", type = "warning", duration = 4)
       return()
     }
@@ -264,193 +300,119 @@ appServer <- function(input, output, session, defaults = NULL) {
         message(m2araTimeNow(), " start processing...\n")
       }
 
-      job <- tryCatch(
+      # the run happens in this process: the pipeline reports its stages, and the
+      # browser gets them because the event loop is pumped after every report.
+      # A run that blocks the interface for a minute is a fair trade for not having
+      # to send the spectra, the progress and the result through a second process.
+      showM2araSpinner()
+      loading(TRUE)
+      run_cancel$requested <- FALSE
+      run_percent <- 0
+
+      report <- function(stage, done = NA, total = NA) {
+        if (isTRUE(run_cancel$requested)) {
+          stop(structure(class = c("m2ara_cancelled", "error", "condition"),
+                         list(message = "cancelled", call = NULL)))
+        }
+        p <- runProgress(stage, done, total, previous = run_percent)
+        run_percent <<- p$percent
+        process_status(list(percent = p$percent, label = p$label))
+        # without this the browser shows nothing until the run is over
+        later::run_now()
+        invisible(NULL)
+      }
+
+      out <- tryCatch(
         if (refit) {
-          refitAsync(appData$res, settings)
+          report("fit")
+          list(ok = TRUE, res = refitAssay(appData$res, settings), summary = NULL)
         } else {
-          processFolderAsync(
+          loadAndProcess(
+            input = input,
             folder = appData$selected_dir,
-            input = inputSnapshot(input),
             mapping = appData$mapping,
-            settings = settings
+            settings = settings,
+            progress = report
           )
         },
-        error = function(e) {
-          message("could not start the processing job: ", conditionMessage(e))
-          NULL
-        }
+        m2ara_cancelled = function(e) list(ok = FALSE, cancelled = TRUE),
+        error = function(e) list(ok = FALSE, error = "fitErrorOther",
+                                 problem = conditionMessage(e))
       )
 
-      if (is.null(job)) {
-        setInfoState(appData, "fitErrorOther")
-        hideM2araSpinner()
-        showNotification("Processing could not be started.",
-                         type = "error", duration = 10)
+      process_status(NULL)
+      hideM2araSpinner()
+      loading(FALSE)
+
+      if (isTRUE(out$cancelled)) {
+        message(m2araTimeNow(), " cancelled\n")
+        showNotification("Processing cancelled.", type = "warning", duration = 5)
         return()
       }
 
-      process_status(list(percent = 0, label = "Starting ..."))
-      process_console_bucket(-1L)
-      process_job(job)
-    }
-  })
-
-  ### processing job: progress, result and cancel ####
-  output$processRunning <- reactive({ !is.null(process_job()) })
-  outputOptions(output, "processRunning", suspendWhenHidden = FALSE)
-
-  # busy while loading or processing
-  output$processBusy <- reactive({ isTRUE(loading()) || !is.null(process_job()) })
-  outputOptions(output, "processBusy", suspendWhenHidden = FALSE)
-
-  output$processStatus <- renderUI({
-    status <- process_status()
-    if (is.null(status)) {
-      return(NULL)
-    }
-
-    tagList(
-      div(class = "progress", style = "height: 16px; margin-bottom: 4px;",
-          div(class = "progress-bar progress-bar-striped active",
-              role = "progressbar",
-              style = sprintf("width: %d%%;", max(2, status$percent)),
-              sprintf("%d%%", status$percent))),
-      tags$small(status$label)
-    )
-  })
-
-  # the job is watched by a timer, not by invalidateLater(): a self-invalidating
-  # observer can stop being scheduled, and then the progress bar never goes away
-  process_poll <- reactiveTimer(500)
-
-  observe({
-    process_poll()
-
-    job <- process_job()
-    if (is.null(job)) return()
-
-    if (!processJobDone(job)) {
-      status <- processJobStatus(job)
-      label <- processStageLabel(status$stage)
-      if (!is.na(status$total) && status$total > 0) {
-        label <- sprintf("%s %d/%d", label, status$done, status$total)
-      }
-      process_status(list(percent = status$percent, label = label))
-
-      # console output, but only every 10 percent
-      bucket <- as.integer(status$percent / 10)
-      if (bucket > process_console_bucket()) {
-        process_console_bucket(bucket)
-        message(sprintf("  %s (%d%%)", label, status$percent))
+      if (!isTRUE(out$ok)) {
+        reason <- if (is.null(out$error) || length(out$error) == 0L) {
+          "fitErrorOther"
+        } else {
+          as.character(out$error)[[1L]]
+        }
+        setInfoState(appData, switch(reason,
+                                     loadErrorNum = "loadErrorNum",
+                                     loadErrorFormat = "loadErrorFormat",
+                                     loadErrorUniqueMz = "loadErrorUniqueMz",
+                                     loadErrorMapping = "loadErrorMapping",
+                                     recal = "fitErrorRecal",
+                                     norm = "fitErrorNorm",
+                                     "fitErrorOther"))
+        if (!is.null(out$problem) && nzchar(out$problem)) {
+          appData$load_problem <- out$problem
+          showNotification(out$problem, type = "error", duration = 20)
+        }
+        return()
       }
 
-      return()
-    }
-
-    out <- processJobResult(job)
-    job_log <- processJobLog(job)
-    processJobCleanup(job)
-    # the job is over: forget it and take the bar away *before* the statistics and
-    # the cache are written, so nothing can leave them behind
-    process_job(NULL)
-    process_status(NULL)
-    hideM2araSpinner()
-    process_console_bucket(-1L)
-
-    if (is.null(out)) {
-      process_status(NULL)
-      hideM2araSpinner()
-      setInfoState(appData, "fitErrorOther")
-      if (nzchar(job_log)) {
-        message("processing failed:\n", job_log)
-        showNotification(paste0("Processing failed: ",
-                                strsplit(job_log, "\n")[[1]][1]),
-                         type = "error", duration = 15)
-      } else {
-        showNotification("Processing failed. Please check the settings.",
-                         type = "error", duration = 15)
+      # what the spectra said
+      if (!is.null(out$summary)) {
+        appData$n_spectra <- out$summary$spectra
+        appData$mz_range <- out$summary$mzRange
+        appData$centroided <- isTRUE(out$summary$centroided)
+        appData$skipped <- out$summary$skipped
       }
-      return()
-    }
 
-    if (!isTRUE(out$ok)) {
-      process_status(NULL)
-      hideM2araSpinner()
-      # the child reads the folder, so a load problem is reported the same way as
-      # a failing fit
-      reason <- if (is.null(out$error) || length(out$error) == 0L) {
-        "fitErrorOther"
-      } else {
-        as.character(out$error)[[1L]]
+      # the normalization m/z has to be inside the measured range
+      mzRange <- appData$mz_range
+      normMz <- tryCatch(settings$normMz, error = function(e) NULL)
+      if (!is.null(normMz) && !is.null(mzRange) &&
+          (normMz < mzRange[1L] || normMz > mzRange[2L])) {
+        showNotification(
+          sprintf(paste("The normalization m/z (%.2f) is outside the measured range",
+                        "(%.1f - %.1f Da). The run continues, but check the setting."),
+                  normMz, mzRange[1L], mzRange[2L]),
+          type = "warning", duration = 15)
       }
-      setInfoState(appData, switch(reason,
-                                   loadErrorNum = "loadErrorNum",
-                                   loadErrorFormat = "loadErrorFormat",
-                                   loadErrorUniqueMz = "loadErrorUniqueMz",
-                                   loadErrorMapping = "loadErrorMapping",
-                                   recal = "fitErrorRecal",
-                                   norm = "fitErrorNorm",
-                                   "fitErrorOther"))
-      if (!is.null(out$problem) && nzchar(out$problem)) {
-        appData$load_problem <- out$problem
-        showNotification(out$problem, type = "error", duration = 20)
-      }
-      return()
+
+      tryCatch(
+        {
+          processCachePut(process_cache_key(),
+                          value = list(res = out$res,
+                                       centroided = isTRUE(appData$centroided)),
+                          dir = appData$selected_dir)
+          cache_refresh(cache_refresh() + 1L)
+          appData <- storeResults(appData, res = out$res, input,
+                                  stats = getStatistics(out$res))
+        },
+        finally = {
+          process_status(NULL)
+          hideM2araSpinner()
+          loading(FALSE)
+        }
+      )
+      session$sendCustomMessage("m2ara_reset_selection", list())
+      applyPendingSelection()
+      updateActionButton(inputId = "process", label = "Re-process")
+      message(m2araTimeNow(), if (refit) " refit done\n" else " processing done\n")
+      showNotification("Processing finished.", type = "message", duration = 3)
     }
-
-    # what the spectra said, now reported by the child instead of the loader
-    appData$n_spectra <- out$summary$spectra
-    appData$mz_range <- out$summary$mzRange
-    appData$centroided <- isTRUE(out$summary$centroided)
-    appData$skipped <- out$summary$skipped
-
-    # the normalization m/z has to be inside the measured range
-    mzRange <- appData$mz_range
-    normMz <- tryCatch(processingSettings(input)$normMz, error = function(e) NULL)
-    if (!is.null(normMz) && !is.null(mzRange) &&
-        (normMz < mzRange[1L] || normMz > mzRange[2L])) {
-      showNotification(
-        sprintf(paste("The normalization m/z (%.2f) is outside the measured range",
-                      "(%.1f - %.1f Da). The run continues, but check the setting."),
-                normMz, mzRange[1L], mzRange[2L]),
-        type = "warning", duration = 15)
-    }
-
-    # the result is here, but the statistics and the cache still take a moment: the
-    # bar stays visible and says so instead of reaching 100 % and leaving work behind
-    process_status(list(percent = 98, label = "Saving the result ..."))
-    tryCatch(
-      {
-        processCachePut(process_cache_key(),
-                        value = list(res = out$res,
-                                     centroided = isTRUE(appData$centroided)),
-                        dir = appData$selected_dir)
-        cache_refresh(cache_refresh() + 1L)
-        appData <- storeResults(appData, res = out$res, input,
-                                stats = getStatistics(out$res))
-      },
-      finally = {
-        process_status(NULL)
-        hideM2araSpinner()
-      }
-    )
-    session$sendCustomMessage("m2ara_reset_selection", list())
-    applyPendingSelection()
-    updateActionButton(inputId = "process", label = "Re-process")
-    showNotification("Processing finished.", type = "message", duration = 3)
-  })
-
-  observeEvent(input$cancelProcess, {
-    job <- process_job()
-    if (is.null(job)) return()
-
-    processJobCancel(job)
-    processJobCleanup(job)
-    process_job(NULL)
-    process_status(NULL)
-    process_console_bucket(-1L)
-    hideM2araSpinner()
-    showNotification("Processing cancelled.", type = "warning", duration = 5)
   })
 
   ### Peak table ####
@@ -1116,3 +1078,4 @@ appServer <- function(input, output, session, defaults = NULL) {
   })
 
 }
+

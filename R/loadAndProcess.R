@@ -33,6 +33,7 @@ loadAndProcess <- function(input, folder, mapping, settings,
   )
 
   # the callers of processRun() report a stage without counters
+  progress <- adaptProgress(progress)
   report <- function(stage, done = NA_integer_, total = NA_integer_) {
     progress(stage, done, total)
   }

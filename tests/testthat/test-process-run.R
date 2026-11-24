@@ -34,8 +34,9 @@ test_that("processRun processes a dataset into a MALDIassay object", {
 
   expect_true(out$ok)
   expect_s4_class(out$res, "MALDIassay")
-  expect_equal(steps, c("start", "preprocess", "aggregate", "intensity",
-                        "fit", "statistics", "done"))
+  # the fitting reports every feature, so the stages are taken once
+  expect_equal(unique(steps), c("start", "preprocess", "aggregate", "intensity",
+                                "fit", "statistics", "statistics_done", "done"))
 
   stats <- getStatistics(out$res)
   expect_gt(nrow(stats), 0)
@@ -152,34 +153,22 @@ test_that("the queue: cached results can be stored and read", {
   expect_length(list.files(cache_dir, pattern = "\\.rds$"), 2L)
   expect_match(processCacheSummary(), "1 cached dataset")
 })
-test_that("processRunAsync runs the pipeline in a background process", {
-  skip_on_cran()
+test_that("a stage becomes a label and a percentage that never falls back", {
+  expect_equal(processStageLabel("fit"), "Fitting curves ...")
+  expect_equal(processStageRange("load"), c(2, 45))
 
-  spec <- MALDIcellassay::Blank2022spec
-  settings <- list(
-    SNR = 3, SinglePointRecal = TRUE, normMz = 760.585, normTol = 0.1,
-    normMeth = "mz", alignTol = 0.1, halfWindowSize = 20,
-    peakMethod = "SuperSmoother", avgMethod = "mean", binTol = 100,
-    VarFilterMethod = "mean"
-  )
-  preprocessing <- list(sqrtTrans = FALSE, smooth = TRUE, rmBl = TRUE,
-                        monoisotopicFilter = FALSE)
+  start <- runProgress("load", 1, 9)
+  middle <- runProgress("load", 5, 9, previous = start$percent)
+  end <- runProgress("load", 9, 9, previous = middle$percent)
+  expect_lt(start$percent, middle$percent)
+  expect_lt(middle$percent, end$percent)
+  expect_match(middle$label, "Reading the spectra \\.\\.\\. 5/9")
 
-  job <- processRunAsync(spec, rep(TRUE, length(spec)), centroided = FALSE,
-                         preprocessing = preprocessing, settings = settings)
-  on.exit(processJobCleanup(job), add = TRUE)
-
-  for (i in seq_len(300)) {
-    if (processJobDone(job)) break
-    Sys.sleep(0.2)
-  }
-
-  expect_true(processJobDone(job))
-  expect_equal(processJobProgress(job)$stage, "done")
-
-  out <- processJobResult(job)
-  expect_true(isTRUE(out$ok))
-  expect_s4_class(out$res, "MALDIassay")
+  # a stage without counters does not pull the bar back
+  after <- runProgress("preprocess", previous = end$percent)
+  expect_gte(after$percent, end$percent)
+  expect_equal(runProgress("statistics")$percent, 92)
+  expect_equal(runProgress("done")$percent, 100)
 })
 test_that("the cache key depends on the pipeline version", {
   dir <- withr::local_tempdir()
