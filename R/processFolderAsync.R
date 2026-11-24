@@ -46,7 +46,7 @@ processFolderAsync <- function(folder, input, mapping, settings) {
         }
       )
 
-      saveRDS(out, result_file)
+      utils::getFromNamespace("writeJobResult", "M2ara")(out, result_file)
       invisible(NULL)
     },
     args = list(

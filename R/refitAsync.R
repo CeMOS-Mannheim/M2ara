@@ -32,7 +32,7 @@ refitAsync <- function(res, settings) {
                                     problem = conditionMessage(cond))
       )
 
-      saveRDS(out, result_file)
+      utils::getFromNamespace("writeJobResult", "M2ara")(out, result_file)
       invisible(NULL)
     },
     args = list(

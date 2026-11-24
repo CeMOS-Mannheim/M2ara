@@ -53,7 +53,7 @@ processRunAsync <- function(spec_all, spec_idx, centroided, preprocessing,
         }
       )
 
-      saveRDS(out, result_file)
+      utils::getFromNamespace("writeJobResult", "M2ara")(out, result_file)
       invisible(NULL)
     },
     args = list(
@@ -141,7 +141,10 @@ processJobProgress <- function(job) {
 }
 
 processJobDone <- function(job) {
-  !isTRUE(job$job$is_alive())
+  # the result file is the reliable signal: the child writes it last, and
+  # is_alive() of the callr handle can stay TRUE in a running session even after
+  # the child has finished
+  file.exists(job$result_file) || !isTRUE(job$job$is_alive())
 }
 
 # result of a finished job: list(ok = TRUE, res = ...) / list(ok = FALSE, error = ...)

@@ -41,7 +41,9 @@ refitAssay <- function(res, settings) {
   fits <- calculateCurveFit(
     intmat = singleMat,
     idx = fitIdx,
-    verbose = FALSE,
+    # the counters of the fit loop go to the log of the job, where the progress
+    # bar reads them
+    verbose = TRUE,
     fitEngine = if (is.null(settings$fitEngine)) "drc" else settings$fitEngine,
     fitModel = if (is.null(settings$fitModel)) "prefer4PL" else settings$fitModel,
     conc = conc

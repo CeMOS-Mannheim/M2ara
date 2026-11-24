@@ -319,12 +319,19 @@ appServer <- function(input, output, session, defaults = NULL) {
     )
   })
 
+  # the job is watched by a timer, not by invalidateLater(): a self-invalidating
+  # observer can stop being scheduled, and then the progress bar never goes away
+  process_poll <- reactiveTimer(500)
+
   observe({
+    process_poll()
+
     job <- process_job()
     if (is.null(job)) return()
 
     if (!processJobDone(job)) {
       status <- processJobStatus(job)
+      }
       label <- processStageLabel(status$stage)
       if (!is.na(status$total) && status$total > 0) {
         label <- sprintf("%s %d/%d", label, status$done, status$total)
@@ -338,14 +345,17 @@ appServer <- function(input, output, session, defaults = NULL) {
         message(sprintf("  %s (%d%%)", label, status$percent))
       }
 
-      invalidateLater(500)
       return()
     }
 
     out <- processJobResult(job)
     job_log <- processJobLog(job)
     processJobCleanup(job)
+    # the job is over: forget it and take the bar away *before* the statistics and
+    # the cache are written, so nothing can leave them behind
     process_job(NULL)
+    process_status(NULL)
+    hideM2araSpinner()
     process_console_bucket(-1L)
 
     if (is.null(out)) {
