@@ -56,7 +56,7 @@ processFolderAsync <- function(folder, input, mapping, settings) {
       dev_path = processDevelopmentPath()
     ),
     env = callr::rcmd_safe_env(),
-    supervise = TRUE,
+    supervise = FALSE,
     stdout = stdout_file,
     stderr = stderr_file
   )
@@ -73,3 +73,4 @@ processFolderAsync <- function(folder, input, mapping, settings) {
     class = "m2ara_process_job"
   )
 }
+

@@ -222,8 +222,9 @@ processJobStatus <- function(job) {
   reported <- processJobProgress(job)
   stage <- reported$stage
   counters <- list(done = reported$done, total = reported$total)
-  if (is.na(counters$done)) {
-    # the fitting counts are written by calculateCurveFit() to stdout
+  if (is.na(counters$done) && isTRUE(getOption("m2ara.stdoutCounters", FALSE))) {
+    # the fitting counts are written by calculateCurveFit() to stdout; reading
+    # that file while the child writes to it can block the child
     counters <- processJobCounters(job)
   }
   range <- processStageRange(stage)
