@@ -137,19 +137,33 @@ plotCurvesOverlay <- function(res, mzIdxs, errorbars = "none", normalize = FALSE
     bands$mz <- factor(sprintf("%.2f", bands$mz), levels = mz_labels)
   }
 
-  # the band of the fitted curve goes first, so the curve is drawn on top of it
+  # the band takes the colour of its curve, so a single curve stays black
+  bandColours <- if (is.null(colour)) {
+    featureColours(length(mz_vals))
+  } else {
+    rep(colour, length(mz_vals))
+  }
+
+  # the band of the fitted curve goes first, so the curve is drawn on top of it.
+  # One layer per feature with a fixed fill: a fill aesthetic would add a second
+  # legend next to the colour legend, and plotly shows it as "(m/z, 1)".
   p <- ggplot2::ggplot()
   if (nrow(bands) > 0L) {
-    p <- p +
-      ggplot2::geom_ribbon(
-        data = bands,
-        ggplot2::aes(x = .data$x, ymin = .data$lower, ymax = .data$upper,
-                     fill = .data$mz),
-        # a band that is readable, not a hint
-        alpha = 0.3, colour = NA,
-        # the colour legend already names the feature
-        show.legend = FALSE
-      )
+    for (i in seq_along(mz_labels)) {
+      part <- bands[bands$mz == mz_labels[i], , drop = FALSE]
+      if (nrow(part) == 0L) {
+        next
+      }
+      p <- p +
+        ggplot2::geom_ribbon(
+          data = part,
+          ggplot2::aes(x = .data$x, ymin = .data$lower, ymax = .data$upper),
+          fill = bandColours[i],
+          # a band that is readable, not a hint
+          alpha = 0.3, colour = NA,
+          show.legend = FALSE
+        )
+    }
   }
 
   p <- p +
