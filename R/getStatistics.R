@@ -75,16 +75,18 @@ getStatistics <- function(res) {
     }
   }
 
-  # how much of what the model misses is systematic_misfit? the p value of the test is
-  # not the answer: with 16 spectra per concentration it rejects almost every
-  # curve, however small the deviation
+  # how much of what the model misses is systematic error? the p value of the
+  # test is not the answer: with 16 spectra per concentration it rejects almost
+  # every curve, however small the deviation
   lackOfFit <- tryCatch(MALDIcellassay::getLackOfFit(res),
                         error = function(e) NULL)
-  if (!is.null(lackOfFit) && "systematic_misfit" %in% names(lackOfFit) &&
-      any(is.finite(lackOfFit$systematic_misfit))) {
-    # a share like R2, so both are on the same scale
+  if (!is.null(lackOfFit) && "systematic_error" %in% names(lackOfFit) &&
+      any(is.finite(lackOfFit$systematic_error))) {
+    # a share like R2, so both are on the same scale, and right behind it: 93 %
+    # explained and 1.6 % systematic error belong side by side
     stats <- stats %>%
-      left_join(lackOfFit[, c("mzIdx", "systematic_misfit")], by = "mzIdx")
+      left_join(lackOfFit[, c("mzIdx", "systematic_error")], by = "mzIdx") %>%
+      relocate(.data$systematic_error, .after = .data$R2)
   }
 
   # which model describes the feature: 4PL, the 5PL fallback, or no curve at all
@@ -97,4 +99,5 @@ getStatistics <- function(res) {
 
   return(stats)
 }
+
 
