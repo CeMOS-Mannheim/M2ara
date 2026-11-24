@@ -108,12 +108,27 @@ processRun <- function(spec_all, spec_idx, centroided, preprocessing, settings,
   )
 
   progress("fit")
-  fits <- calculateCurveFit(
-    intmat = avg$intmat,
-    idx = filterVariance(apply(avg$intmat, 2, var),
-                         method = settings$VarFilterMethod),
-    fitEngine = if (is.null(settings$fitEngine)) "drc" else settings$fitEngine
-  )
+  fitIdx <- filterVariance(apply(avg$intmat, 2, var),
+                           method = settings$VarFilterMethod)
+  engine <- if (is.null(settings$fitEngine)) "drc" else settings$fitEngine
+  if (identical(engine, "drc")) {
+    # every single spectrum is fitted, so the covariance of the fit describes the
+    # precision of a measurement instead of the one of a concentration mean
+    singleMat <- MALDIcellassay::singleSpectraMatrix(singlePeaks)
+    fits <- calculateCurveFit(
+      intmat = singleMat,
+      idx = fitIdx,
+      fitEngine = engine,
+      conc = attr(singleMat, "conc")
+    )
+  } else {
+    # nplr is kept for the published results and stays on the concentration means
+    fits <- calculateCurveFit(
+      intmat = avg$intmat,
+      idx = fitIdx,
+      fitEngine = engine
+    )
+  }
 
   progress("statistics")
   stat_df <- MALDIcellassay:::calculatePeakStatistics(

@@ -66,7 +66,7 @@ getStatistics <- function(res) {
   # the interval of the effect concentration belongs next to it; only the engine
   # that reports a covariance has one
   if (identical(MALDIcellassay::getFitEngine(res), "drc")) {
-    ci <- tryCatch(MALDIcellassay::getConfidenceIntervals(res, statistics = peakStatistics),
+    ci <- tryCatch(MALDIcellassay::getConfidenceIntervals(res),
                    error = function(e) NULL)
     if (!is.null(ci) && any(is.finite(ci$pEC50_low))) {
       stats <- stats %>%
@@ -76,14 +76,20 @@ getStatistics <- function(res) {
   }
 
   # does the model describe the feature at all? a small p value says it does not
-  lackOfFit <- tryCatch(
-    MALDIcellassay::getLackOfFit(res, statistics = peakStatistics),
-    error = function(e) NULL
-  )
+  lackOfFit <- tryCatch(MALDIcellassay::getLackOfFit(res),
+                        error = function(e) NULL)
   if (!is.null(lackOfFit) && any(is.finite(lackOfFit$p_value))) {
     stats <- stats %>%
       left_join(lackOfFit[, c("mzIdx", "p_value")] %>%
                   rename(lackOfFit = "p_value"), by = "mzIdx")
+  }
+
+  # which model describes the feature: 4PL, the 5PL fallback, or no curve at all
+  fitModel <- tryCatch(MALDIcellassay::getFitModel(res), error = function(e) NULL)
+  if (!is.null(fitModel) && nrow(fitModel) > 0L) {
+    stats <- stats %>%
+      left_join(fitModel[, c("mzIdx", "model")] %>%
+                  rename(fit = "model"), by = "mzIdx")
   }
 
   return(stats)
