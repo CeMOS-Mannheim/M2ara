@@ -80,7 +80,8 @@ getStatistics <- function(res) {
   # curve, however small the deviation
   lackOfFit <- tryCatch(MALDIcellassay::getLackOfFit(res),
                         error = function(e) NULL)
-  if (!is.null(lackOfFit) && any(is.finite(lackOfFit$systematic))) {
+  if (!is.null(lackOfFit) && "systematic" %in% names(lackOfFit) &&
+      any(is.finite(lackOfFit$systematic))) {
     stats <- stats %>%
       left_join(lackOfFit[, c("mzIdx", "systematic")] %>%
                   mutate(systematic = round(100 * .data$systematic, 1)),
