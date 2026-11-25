@@ -478,18 +478,39 @@ appServer <- function(input, output, session, defaults = NULL) {
     }
 
     appData$res <- res
-    # the statistics table is rebuilt from the result, so the row of this feature
-    # carries the new model, its AIC and its effect concentration. The run time is
-    # not touched: this is not a new run.
-    stats <- getStatistics(res) %>%
-      dplyr::rename("FZ" = `Z'`, "FV" = `V'`, "FS" = SSMD)
-    appData$stats_original <- stats
-    appData$stats <- stats
+
+    # only the row of this feature is new: the intensities did not change, so
+    # SSMD, V' and Z' stay - the curve related numbers and the score that uses the
+    # fold change are taken over. One feature costs milliseconds.
+    one <- tryCatch(MALDIcellassay::getFeatureStatistics(res, as.integer(change$mzIdx)),
+                    error = function(cond) NULL)
+    stats <- appData$stats
+    i <- if (is.null(one)) integer(0) else which(stats$mzIdx == one$mzIdx)
+    if (length(i) == 1L) {
+      stats$fit[i] <- one$model
+      stats$AIC[i] <- round(one$AIC, 1)
+      stats$pEC50[i] <- round(one$pEC50, 2)
+      stats$pEC50_low[i] <- round(one$pEC50_low, 2)
+      stats$pEC50_high[i] <- round(one$pEC50_high, 2)
+      stats$R2[i] <- round(one$R2, 2)
+      stats$systematic_error[i] <- one$systematic_error
+      stats$log2FC[i] <- round(one$log2FC, 2)
+      score <- CalculateCurveResponseScore(z = stats$FZ[i], v = stats$FV[i],
+                                           log2FC = stats$log2FC[i])
+      stats$CRS[i] <- max(0, score)
+      appData$stats_original <- stats
+      appData$stats <- stats
+    } else {
+      # the table does not know the feature (should not happen): rebuild it
+      stats <- getStatistics(res) %>%
+        dplyr::rename("FZ" = `Z'`, "FV" = `V'`, "FS" = SSMD)
+      appData$stats_original <- stats
+      appData$stats <- stats
+    }
 
     showNotification(
       sprintf("Feature %s is now fitted with %s.",
-              format(stats$mz[stats$mzIdx == as.integer(change$mzIdx)], nsmall = 3),
-              change$model),
+              format(stats$mz[i], nsmall = 3), change$model),
       type = "message", duration = 4
     )
   })
