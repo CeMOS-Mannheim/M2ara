@@ -74,7 +74,10 @@ loadAndProcess <- function(input, folder, mapping, settings,
       spectra = length(spectra),
       mzRange = spectraMassRange(spectra),
       skipped = isolate(appData$skipped),
-      centroided = isolate(appData$centroided)
+      centroided = isolate(appData$centroided),
+      # a concentration range that cannot be fitted is reported with the result,
+      # not only in the console
+      concWarning = isolate(appData$conc_warning)
     )
   )
 }

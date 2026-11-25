@@ -208,3 +208,29 @@ test_that("a cache entry leaves a small sidecar that says it exists", {
   expect_match(processCacheSummary(), "1 cached dataset")
   expect_equal(length(list.files(cache_dir, pattern = "[.]rds$")), 2L)
 })
+test_that("a concentration range far below any assay is reported", {
+  appData <- emptyAppDataObject()
+  appData$org_conc <- c(5.1e-11, 8.34e-07)   # folder names in molar units
+  appData$spec_all <- list(a = 1, b = 2)
+
+  warning <- shiny::withReactiveDomain(shiny::MockShinySession$new(), {
+    out <- shiny::isolate(setConcentrationUnit(appData, list(concUnits = "nM")))
+    shiny::isolate(out$conc_warning)
+  })
+  expect_match(warning, "far below any assay")
+
+  # the same numbers with the unit they are in: nothing to report
+  quiet <- shiny::withReactiveDomain(shiny::MockShinySession$new(), {
+    out <- shiny::isolate(setConcentrationUnit(appData, list(concUnits = "M")))
+    shiny::isolate(out$conc_warning)
+  })
+  expect_true(is.na(quiet))
+
+  # concentrations in the unit that is selected are fine as well
+  appData$org_conc <- c(100, 33300)
+  fine <- shiny::withReactiveDomain(shiny::MockShinySession$new(), {
+    out <- shiny::isolate(setConcentrationUnit(appData, list(concUnits = "uM")))
+    shiny::isolate(out$conc_warning)
+  })
+  expect_true(is.na(fine))
+})

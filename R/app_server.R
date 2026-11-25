@@ -351,6 +351,15 @@ appServer <- function(input, output, session, defaults = NULL) {
         appData$skipped <- out$summary$skipped
       }
 
+      # a concentration range that far below an assay is almost always a folder
+      # naming that is already in molar units: say it instead of showing hundreds
+      # of flat lines
+      if (!is.null(out$summary$concWarning) && !is.na(out$summary$concWarning) &&
+          nzchar(out$summary$concWarning)) {
+        showNotification(out$summary$concWarning, type = "warning", duration = 20)
+        message(m2araTimeNow(), " concentration warning: ", out$summary$concWarning, "\n")
+      }
+
       # the normalization m/z has to be inside the measured range
       mzRange <- appData$mz_range
       normMz <- tryCatch(settings$normMz, error = function(e) NULL)
