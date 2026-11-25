@@ -191,6 +191,9 @@ appServer <- function(input, output, session, defaults = NULL) {
       appData$settings_snapshot <- settingsDataFrame(input)
 
       settings <- processingSettings(input)
+      # what the shown result was computed with, before it is replaced by the
+      # settings of this run - the refit decision needs both
+      previous_signature <- appData$run_signature
       # remembered, so the sidebar can tell whether the shown result still
       # belongs to the settings in the form (the run time is only set when a run
       # actually produced a result)
@@ -252,9 +255,19 @@ appServer <- function(input, output, session, defaults = NULL) {
 
       # only the engine, the model and the variance filter changed? Everything
       # before them is in the result, so the curves can be fitted again without
-      # reading the spectra - a second instead of a minute
-      refit <- !is.null(appData$res) &&
-        refitOnly(appData$run_signature$settings, settings)
+      # reading the spectra - a second instead of a minute.
+      #
+      # The comparison is against the signature of the result that is shown, not
+      # against the one just stored for this run, and it covers the preprocessing
+      # as well: a change there is baked into the averaged matrix and needs the
+      # spectra again.
+      refit <- !is.null(appData$res) && !is.null(previous_signature) &&
+        refitOnly(previous_signature$settings, settings) &&
+        identical(previous_signature$preprocessing, appData$preprocessing) &&
+        identical(previous_signature$concUnits, input$concUnits) &&
+        identical(previous_signature$mapping, mappingHash(appData$mapping)) &&
+        identical(previous_signature$excluded,
+                  sort(as.character(appData$excluded_files)))
 
       if (refit) {
         showNotification("Fitting the curves again with the new settings ...",
