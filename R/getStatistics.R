@@ -96,16 +96,21 @@ getStatistics <- function(res) {
   fitModel <- tryCatch(MALDIcellassay::getFitModel(res), error = function(e) NULL)
   if (!is.null(fitModel) && nrow(fitModel) > 0L) {
     fits <- MALDIcellassay::getCurveFits(res)
-    fitModel$AIC <- vapply(fits, function(x) {
-      value <- attr(x$model, "aic")
+    aicOf <- function(fit) {
+      value <- attr(fit, "aic")
       if (is.null(value) || length(value) == 0L) NA_real_ else as.numeric(value)
-    }, numeric(1))
-    fitModel$AIC <- round(fitModel$AIC, 1)
+    }
+    fitModel$AIC <- round(vapply(fits, function(x) aicOf(x$model), numeric(1)), 1)
+    # the AIC of the family that is not shown: the table offers both, so the user
+    # sees which one would win and how close they are
+    fitModel$AIC_alt <- round(vapply(fits, function(x) {
+      aicOf(attr(x$model, "alternative", exact = TRUE))
+    }, numeric(1)), 1)
 
     stats <- stats %>%
-      left_join(fitModel[, c("mzIdx", "model", "AIC")] %>%
+      left_join(fitModel[, c("mzIdx", "model", "AIC", "AIC_alt")] %>%
                   rename(fit = "model"), by = "mzIdx") %>%
-      relocate(.data$AIC, .after = .data$fit)
+      relocate(.data$AIC, .data$AIC_alt, .after = .data$fit)
   }
 
   return(stats)

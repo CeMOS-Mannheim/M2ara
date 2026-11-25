@@ -86,32 +86,54 @@ mzTableOptions <- function(data, stats = NULL) {
     ))
   }
 
-  # the model of a feature as a choice: the two families describe the same data,
-  # so switching is a fit of that one feature (a few ten milliseconds), not a run
+  # the model of a feature as a choice: both families are fitted with the result,
+  # so the list can show what each of them weighs (AIC) and switching is a click,
+  # not a fit
   if (!is.na(fitColumn) && fitColumn >= 0L) {
+    aicColumn <- match("AIC", names(data)) - 1L
+    aicAltColumn <- match("AIC_alt", names(data)) - 1L
     if (all(!choosable)) {
       # nothing to choose (another engine, or no curve anywhere): plain text
       columnDefs <- c(columnDefs, list(list(targets = fitColumn, orderable = TRUE)))
     } else {
-      columnDefs <- c(columnDefs, list(list(
-        targets = fitColumn,
-        orderable = FALSE,
-        render = DT::JS(sprintf(
-          "function(data, type, row) {
-             if (type !== 'display') { return data; }
-             var model = (data === null) ? '' : String(data);
-             if (model !== '4PL' && model !== '5PL') { return model; }
-             var idx = parseInt(row[2], 10);
-             var opt = function(value) {
-               return '<option value=\"' + value + '\"' +
-                      (value === model ? ' selected' : '') + '>' + value +
-                      '</option>';
-             };
-             return '<select class=\"m2ara-model\" data-idx=\"' + idx +
-                    '\" data-original=\"' + model + '\">' +
-                    opt('4PL') + opt('5PL') + '</select>';
-           }"))
-      )))
+      # the two numbers are part of the labels, the columns themselves stay hidden
+      aicIndex <- if (is.na(aicColumn)) "null" else as.character(aicColumn)
+      aicAltIndex <- if (is.na(aicAltColumn)) "null" else as.character(aicAltColumn)
+
+      modelRenderer <- DT::JS(sprintf(
+        "function(data, type, row) {
+           if (type !== 'display') { return data; }
+           var model = (data === null) ? '' : String(data);
+           if (model !== '4PL' && model !== '5PL') { return model; }
+           var idx = parseInt(row[2], 10);
+           var aic = row[%s];
+           var alt = row[%s];
+           var aic4 = (model === '4PL') ? aic : alt;
+           var aic5 = (model === '4PL') ? alt : aic;
+           var fmt = function(value) {
+             return (value === null || value === undefined || value === '') ?
+               '' : ' (AIC: ' + value + ')';
+           };
+           var opt = function(value, label) {
+             return '<option value=\"' + value + '\"' +
+                    (value === model ? ' selected' : '') + '>' + label +
+                    '</option>';
+           };
+           return '<select class=\"m2ara-model\" data-idx=\"' + idx +
+                  '\" data-original=\"' + model + '\">' +
+                  opt('4PL', '4PL' + fmt(aic4)) +
+                  opt('5PL', '5PL' + fmt(aic5)) + '</select>';
+         }", aicIndex, aicAltIndex))
+
+      columnDefs <- c(columnDefs,
+                      list(list(targets = fitColumn, orderable = FALSE,
+                                render = modelRenderer)))
+      if (!is.na(aicColumn)) {
+        columnDefs <- c(columnDefs, list(list(targets = aicColumn, visible = FALSE)))
+      }
+      if (!is.na(aicAltColumn)) {
+        columnDefs <- c(columnDefs, list(list(targets = aicAltColumn, visible = FALSE)))
+      }
     }
   }
 
