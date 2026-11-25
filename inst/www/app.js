@@ -140,7 +140,10 @@ function m2araInit() {
   // a click on a row selects exactly that feature (the behaviour before the
   // comparison existed); the checkboxes are needed only for several features
   jQuery(document).on('click', '#mzTable tbody tr', function (e) {
-    if (jQuery(e.target).is('input')) { return; }
+    // a click into a control of the row is not a click on the row: opening the
+    // model dropdown must not select the feature and redraw the table, that would
+    // close the dropdown again
+    if (jQuery(e.target).closest('input, select, option, a, button').length) { return; }
     var sel = window.m2araSelected || [];
     if (sel.length > 1) { return; }  // keep an explicit comparison
 
