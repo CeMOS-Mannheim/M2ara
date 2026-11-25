@@ -197,6 +197,37 @@ plotCurvesOverlay <- function(res, mzIdxs, errorbars = "none", normalize = FALSE
   # `addCurveBand()` draws it in the interactive plot
   attr(p, "m2araBand") <- if (nrow(bands) > 0L) bands else NULL
 
+  # a biphasic curve turns: mark where, so a hook is visible as one. Only the
+  # features that are fitted with that family have an entry.
+  hooks <- tryCatch(MALDIcellassay::getHook(res, mzIdxs), error = function(e) NULL)
+  if (!is.null(hooks) && any(hooks$hooked)) {
+    hooks <- hooks[hooks$hooked & is.finite(hooks$hook_dose), , drop = FALSE]
+    if (nrow(hooks) > 0L) {
+      hook_rows <- lapply(seq_len(nrow(hooks)), function(i) {
+        part <- curves[abs(curves$x - log10(hooks$hook_dose[i])) ==
+                         min(abs(curves$x - log10(hooks$hook_dose[i]))), , drop = FALSE]
+        if (nrow(part) == 0L) {
+          return(NULL)
+        }
+        data.frame(x = part$x[1], y = part$y[1],
+                   label = sprintf("max +%.0f %% @ %s",
+                                   hooks$hook_max[i],
+                                   format(signif(hooks$hook_dose[i], 2))),
+                   mz = factor(sprintf("%.2f", hooks$mz[i]), levels = mz_labels))
+      })
+      hook_points <- dplyr::bind_rows(hook_rows)
+      if (nrow(hook_points) > 0L) {
+        p <- p +
+          ggplot2::geom_point(data = hook_points,
+                              ggplot2::aes(x = .data$x, y = .data$y, col = .data$mz),
+                              shape = 17, size = 3, show.legend = FALSE) +
+          ggplot2::geom_text(data = hook_points,
+                             ggplot2::aes(x = .data$x, y = .data$y, label = .data$label),
+                             vjust = -1, size = 3, show.legend = FALSE)
+      }
+    }
+  }
+
   if (errorbars == "sd") {
     p <- p + ggplot2::geom_errorbar(
       data = points,

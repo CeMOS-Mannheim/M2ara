@@ -95,22 +95,18 @@ getStatistics <- function(res) {
   # picks for it.
   fitModel <- tryCatch(MALDIcellassay::getFitModel(res), error = function(e) NULL)
   if (!is.null(fitModel) && nrow(fitModel) > 0L) {
-    fits <- MALDIcellassay::getCurveFits(res)
-    aicOf <- function(fit) {
-      value <- attr(fit, "aic")
-      if (is.null(value) || length(value) == 0L) NA_real_ else as.numeric(value)
-    }
-    fitModel$AIC <- round(vapply(fits, function(x) aicOf(x$model), numeric(1)), 1)
-    # the AIC of the family that is not shown: the table offers both, so the user
-    # sees which one would win and how close they are
-    fitModel$AIC_alt <- round(vapply(fits, function(x) {
-      aicOf(attr(x$model, "alternative", exact = TRUE))
-    }, numeric(1)), 1)
+    # the AIC of every family that was fitted for the feature: the table offers
+    # them, so the user sees which one would win and how close they are
+    aic <- tryCatch(MALDIcellassay::getCandidateAic(res), error = function(e) NULL)
 
     stats <- stats %>%
-      left_join(fitModel[, c("mzIdx", "model", "AIC", "AIC_alt")] %>%
-                  rename(fit = "model"), by = "mzIdx") %>%
-      relocate(.data$AIC, .data$AIC_alt, .after = .data$fit)
+      left_join(fitModel[, c("mzIdx", "model")] %>%
+                  rename(fit = "model"), by = "mzIdx")
+    if (!is.null(aic) && nrow(aic) > 0L) {
+      stats <- stats %>%
+        left_join(aic[, c("mzIdx", "AIC_4PL", "AIC_5PL", "AIC_BC")], by = "mzIdx") %>%
+        relocate(.data$AIC_4PL, .data$AIC_5PL, .data$AIC_BC, .after = .data$fit)
+    }
   }
 
   return(stats)
