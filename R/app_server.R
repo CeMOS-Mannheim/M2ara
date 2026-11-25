@@ -495,6 +495,14 @@ appServer <- function(input, output, session, defaults = NULL) {
       stats$R2[i] <- round(one$R2, 2)
       stats$systematic_error[i] <- one$systematic_error
       stats$log2FC[i] <- round(one$log2FC, 2)
+      # V' is the residual spread of the fit, so it changes with the model as well
+      vPrime <- tryCatch(
+        MALDIcellassay::calculateVPrime(res, idx = as.integer(change$mzIdx)),
+        error = function(cond) NA_real_
+      )
+      if (length(vPrime) == 1L && is.finite(vPrime)) {
+        stats$FV[i] <- round(vPrime, 2)
+      }
       score <- CalculateCurveResponseScore(z = stats$FZ[i], v = stats$FV[i],
                                            log2FC = stats$log2FC[i])
       stats$CRS[i] <- max(0, score)
