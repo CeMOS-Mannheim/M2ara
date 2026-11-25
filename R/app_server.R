@@ -455,6 +455,18 @@ appServer <- function(input, output, session, defaults = NULL) {
       return()
     }
 
+    # the model it already has? then there is nothing to fit. The browser also
+    # filters that, but a redraw can report the same value again
+    current <- tryCatch(MALDIcellassay::getFitModel(appData$res),
+                        error = function(e) NULL)
+    if (!is.null(current)) {
+      now <- current$model[current$mzIdx == as.integer(change$mzIdx)]
+      if (length(now) == 1L && !is.na(now) && identical(as.character(now),
+                                                       as.character(change$model))) {
+        return()
+      }
+    }
+
     engine <- tryCatch(MALDIcellassay::getFitEngine(appData$res),
                        error = function(e) NULL)
     if (!identical(engine, "drc")) {

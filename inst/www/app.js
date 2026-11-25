@@ -255,6 +255,9 @@ document.addEventListener('change', function (event) {
   }
   var idx = parseInt(target.getAttribute('data-idx'), 10);
   if (isNaN(idx) || !window.Shiny) { return; }
+  // a click that leaves the value alone must not start a fit: the cell keeps the
+  // model it was drawn with, and only another one is worth a round trip
+  if (target.value === target.getAttribute('data-original')) { return; }
   Shiny.setInputValue('mzTableModel', { mzIdx: idx, model: target.value },
                       { priority: 'event' });
 });

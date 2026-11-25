@@ -107,7 +107,8 @@ mzTableOptions <- function(data, stats = NULL) {
                       (value === model ? ' selected' : '') + '>' + value +
                       '</option>';
              };
-             return '<select class=\"m2ara-model\" data-idx=\"' + idx + '\">' +
+             return '<select class=\"m2ara-model\" data-idx=\"' + idx +
+                    '\" data-original=\"' + model + '\">' +
                     opt('4PL') + opt('5PL') + '</select>';
            }"))
       )))
