@@ -17,7 +17,7 @@ createDataTable <- function(stats, plot_ready) {
 
     data <- cbind(tibble(" " = rep("", nrow(stats))), displayStats(stats))
     DT::datatable(data, filter = "bottom", rownames = FALSE,
-                  options = mzTableOptions(data), selection = "none")
+                  options = mzTableOptions(data, stats), selection = "none")
   },
   server = FALSE
   )
@@ -26,11 +26,22 @@ createDataTable <- function(stats, plot_ready) {
 # options of the peak table; the interval columns are shown inside the pEC50
 # cell, so they are hidden and only read by the render function. The value stays
 # the sort key and the filter.
-mzTableOptions <- function(data) {
+mzTableOptions <- function(data, stats = NULL) {
   # DT counts the columns from 0, and the table starts with the checkbox column
   valueColumn <- match("pEC50", names(data)) - 1L
   hasInterval <- !is.na(valueColumn) && valueColumn >= 0L &&
     all(c("pEC50_low", "pEC50_high") %in% names(data))
+
+  # the model is the one property of a curve the user can change per feature: the
+  # other one is fitted from the intensities that are in the result, so this is a
+  # choice, not a new run. A feature without a drc curve has nothing to choose.
+  fitColumn <- match("fit", names(data)) - 1L
+  choosable <- if (!is.na(fitColumn) && !is.null(stats) &&
+                   "fit" %in% names(stats)) {
+    !is.na(stats$fit) & stats$fit %in% c("4PL", "5PL")
+  } else {
+    rep(FALSE, nrow(data))
+  }
 
   columnDefs <- list(
     list(
@@ -73,6 +84,34 @@ mzTableOptions <- function(data) {
            }", valueColumn + 1L, valueColumn + 2L))
       )
     ))
+  }
+
+  # the model of a feature as a choice: the two families describe the same data,
+  # so switching is a fit of that one feature (a few ten milliseconds), not a run
+  if (!is.na(fitColumn) && fitColumn >= 0L) {
+    if (all(!choosable)) {
+      # nothing to choose (another engine, or no curve anywhere): plain text
+      columnDefs <- c(columnDefs, list(list(targets = fitColumn, orderable = TRUE)))
+    } else {
+      columnDefs <- c(columnDefs, list(list(
+        targets = fitColumn,
+        orderable = FALSE,
+        render = DT::JS(sprintf(
+          "function(data, type, row) {
+             if (type !== 'display') { return data; }
+             var model = (data === null) ? '' : String(data);
+             if (model !== '4PL' && model !== '5PL') { return model; }
+             var idx = parseInt(row[2], 10);
+             var opt = function(value) {
+               return '<option value=\"' + value + '\"' +
+                      (value === model ? ' selected' : '') + '>' + value +
+                      '</option>';
+             };
+             return '<select class=\"m2ara-model\" data-idx=\"' + idx + '\">' +
+                    opt('4PL') + opt('5PL') + '</select>';
+           }"))
+      )))
+    }
   }
 
   list(

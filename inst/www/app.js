@@ -243,3 +243,18 @@ Shiny.addCustomMessageHandler('m2ara_progress', function (msg) {
   if (bar) { bar.style.width = percent + '%'; bar.textContent = percent + '%'; }
   if (label) { label.textContent = msg.label || ''; }
 });
+// Model of a feature ------------------------------------------------------------
+//
+// The table renders the model as a <select> per row. The handler is delegated to
+// the document, because the table redraws its cells on paging, sorting and
+// filtering - a handler bound to the element itself would be lost with them.
+document.addEventListener('change', function (event) {
+  var target = event.target;
+  if (!target || !target.classList || !target.classList.contains('m2ara-model')) {
+    return;
+  }
+  var idx = parseInt(target.getAttribute('data-idx'), 10);
+  if (isNaN(idx) || !window.Shiny) { return; }
+  Shiny.setInputValue('mzTableModel', { mzIdx: idx, model: target.value },
+                      { priority: 'event' });
+});

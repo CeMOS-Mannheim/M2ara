@@ -443,6 +443,57 @@ appServer <- function(input, output, session, defaults = NULL) {
                                       plot_ready = appData$show_plot)
   })
 
+  # the model of one feature was changed in the table: fit that feature again and
+  # take its numbers into the table. Everything else in the result stays, so this
+  # is a fit of one curve, not a run.
+  observeEvent(input$mzTableModel, {
+    change <- input$mzTableModel
+    if (is.null(change) || is.null(change$mzIdx) || is.null(change$model)) {
+      return()
+    }
+    if (is.null(appData$res)) {
+      return()
+    }
+
+    engine <- tryCatch(MALDIcellassay::getFitEngine(appData$res),
+                       error = function(e) NULL)
+    if (!identical(engine, "drc")) {
+      showNotification("The model can only be changed for the drc engine.",
+                       type = "warning", duration = 6)
+      return()
+    }
+
+    res <- tryCatch(
+      MALDIcellassay::setFeatureModel(appData$res, as.integer(change$mzIdx),
+                                      change$model),
+      error = function(cond) {
+        showNotification(paste("Could not fit this feature:",
+                               conditionMessage(cond)),
+                         type = "error", duration = 10)
+        NULL
+      }
+    )
+    if (is.null(res)) {
+      return()
+    }
+
+    appData$res <- res
+    # the statistics table is rebuilt from the result, so the row of this feature
+    # carries the new model, its AIC and its effect concentration. The run time is
+    # not touched: this is not a new run.
+    stats <- getStatistics(res) %>%
+      dplyr::rename("FZ" = `Z'`, "FV" = `V'`, "FS" = SSMD)
+    appData$stats_original <- stats
+    appData$stats <- stats
+
+    showNotification(
+      sprintf("Feature %s is now fitted with %s.",
+              format(stats$mz[stats$mzIdx == as.integer(change$mzIdx)], nsmall = 3),
+              change$model),
+      type = "message", duration = 4
+    )
+  })
+
   ### curve and peak plots ####
   # at most 4 features can be compared
   selected_features <- reactive({

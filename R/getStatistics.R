@@ -89,12 +89,23 @@ getStatistics <- function(res) {
       relocate(.data$systematic_error, .after = .data$R2)
   }
 
-  # which model describes the feature: 4PL, the 5PL fallback, or no curve at all
+  # which model describes the feature: 4PL, the 5PL fallback, or no curve at all.
+  # The AIC shown is the one of the model that is fitted for the feature, so the
+  # number belongs to the curve in the plot and changes with the model the user
+  # picks for it.
   fitModel <- tryCatch(MALDIcellassay::getFitModel(res), error = function(e) NULL)
   if (!is.null(fitModel) && nrow(fitModel) > 0L) {
+    fits <- MALDIcellassay::getCurveFits(res)
+    fitModel$AIC <- vapply(fits, function(x) {
+      value <- attr(x$model, "aic")
+      if (is.null(value) || length(value) == 0L) NA_real_ else as.numeric(value)
+    }, numeric(1))
+    fitModel$AIC <- round(fitModel$AIC, 1)
+
     stats <- stats %>%
-      left_join(fitModel[, c("mzIdx", "model")] %>%
-                  rename(fit = "model"), by = "mzIdx")
+      left_join(fitModel[, c("mzIdx", "model", "AIC")] %>%
+                  rename(fit = "model"), by = "mzIdx") %>%
+      relocate(.data$AIC, .after = .data$fit)
   }
 
   return(stats)
