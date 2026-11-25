@@ -500,7 +500,6 @@ appServer <- function(input, output, session, defaults = NULL) {
     i <- if (is.null(one)) integer(0) else which(stats$mzIdx == one$mzIdx)
     if (length(i) == 1L) {
       stats$fit[i] <- one$model
-      stats$AIC[i] <- round(one$AIC, 1)
       stats$pEC50[i] <- round(one$pEC50, 2)
       stats$pEC50_low[i] <- round(one$pEC50_low, 2)
       stats$pEC50_high[i] <- round(one$pEC50_high, 2)
@@ -518,6 +517,17 @@ appServer <- function(input, output, session, defaults = NULL) {
       score <- CalculateCurveResponseScore(z = stats$FZ[i], v = stats$FV[i],
                                            log2FC = stats$log2FC[i])
       stats$CRS[i] <- max(0, score)
+      # the AIC of every family that was fitted for this feature: switching may
+      # have changed which one is shown
+      aic <- tryCatch(MALDIcellassay::getCandidateAic(res, idx = i),
+                      error = function(cond) NULL)
+      if (!is.null(aic) && nrow(aic) == 1L) {
+        for (column in c("AIC_4PL", "AIC_5PL", "AIC_BC")) {
+          if (column %in% names(stats) && column %in% names(aic)) {
+            stats[[column]][i] <- aic[[column]][1L]
+          }
+        }
+      }
       appData$stats_original <- stats
       appData$stats <- stats
     } else {

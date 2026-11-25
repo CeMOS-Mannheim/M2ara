@@ -228,8 +228,9 @@ loadSpectraData <- function(input, appData, mapping, progress = NULL) {
       appData$spec_idx <- rep(TRUE, length(appData$spec_all))
     }
 
-
-    hideM2araSpinner()
+    # the spinner is not hidden here: loading is only the first part of a run, and
+    # the caller hides it when everything is done (an error path below hides it
+    # itself)
   }
   return(appData)
 }
