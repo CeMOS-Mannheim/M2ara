@@ -221,9 +221,10 @@ appServer <- function(input, output, session, defaults = NULL) {
       # Reading the cache blocks the server, and everything the app renders is
       # only sent when that is over. Notifications are sent right away, so they
       # say what is going on in the meantime.
+      forced <- isTRUE(appData$force_reprocess)
       showNotification("Reading the cached result ...", id = "m2araCache",
                        duration = NULL, type = "message", closeButton = FALSE)
-      cached <- if (isTRUE(appData$force_reprocess)) NULL else processCacheGet(cache_key, appData$selected_dir)
+      cached <- if (forced) NULL else processCacheGet(cache_key, appData$selected_dir)
       appData$force_reprocess <- FALSE
       removeNotification("m2araCache")
       if (!is.null(cached)) {
@@ -261,7 +262,7 @@ appServer <- function(input, output, session, defaults = NULL) {
       # against the one just stored for this run, and it covers the preprocessing
       # as well: a change there is baked into the averaged matrix and needs the
       # spectra again.
-      refit <- !is.null(appData$res) && !is.null(previous_signature) &&
+      refit <- !forced && !is.null(appData$res) && !is.null(previous_signature) &&
         refitOnly(previous_signature$settings, settings) &&
         identical(previous_signature$preprocessing, appData$preprocessing) &&
         identical(previous_signature$concUnits, input$concUnits) &&
@@ -414,6 +415,9 @@ appServer <- function(input, output, session, defaults = NULL) {
     appData$spec_all <- NULL
     appData$spec_idx <- NULL
     appData$force_reprocess <- TRUE
+    # the loader only reads when the state says that nothing is loaded; without
+    # this the run would start with no spectra at all
+    setInfoState(appData, "dir_set")
 
     showNotification("Cache bypassed - the spectra are read and processed again.",
                      type = "message", duration = 6)
