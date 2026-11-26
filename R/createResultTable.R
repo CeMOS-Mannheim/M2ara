@@ -158,14 +158,25 @@ comparisonMask <- function(raw, operator, value) {
 }
 
 # the table widget
-resultTable <- function(stats, plot_ready = TRUE) {
+# The table widget.
+#
+# `sorted` and `page` are the state the table had before it was built again
+# (reactable reports both as inputs). Without them a rebuild - after fitting
+# another model for one feature, for example - would drop the order the user was
+# reading.
+# The table widget.
+#
+# `sorted` and `page` are the state the table had before it was built again
+# (reactable reports both as inputs). Without them a rebuild - after fitting
+# another model for one feature, for example - would drop the order the user was
+# reading.
+resultTable <- function(stats, plot_ready = TRUE, sorted = NULL, page = NULL) {
   if (!isTRUE(plot_ready) && !identical(plot_ready, "TRUE")) {
     return(placeholderTable())
   }
 
   data <- resultTableData(stats)
-  reactable::reactable(
-    data,
+  arguments <- list(
     sortable = TRUE,
     searchable = FALSE,   # the app brings its own field, see filterStats()
     filterable = FALSE,
@@ -177,7 +188,16 @@ resultTable <- function(stats, plot_ready = TRUE) {
     rowStyle = rowStyleJS(),
     columns = resultTableColumns(data, stats)
   )
+  if (length(sorted) > 0L) {
+    arguments$defaultSorted <- sorted
+  }
+  # reactable has no defaultPage: the page is set after the table exists, which
+  # the app does
+
+  do.call(reactable::reactable, c(list(data), arguments))
 }
+
+
 
 # before anything is loaded the table shows where the data will appear
 placeholderTable <- function() {
@@ -213,7 +233,11 @@ resultTableColumns <- function(data, stats = NULL) {
       name = "", html = TRUE, cell = checkCellJS(), sortable = FALSE,
       filterable = FALSE, width = 32, align = "center"
     ),
-    mzIdx = reactable::colDef(name = "mzIdx", minWidth = 70)
+    mzIdx = if ("mzIdx" %in% names(data)) {
+      reactable::colDef(name = "mzIdx", minWidth = 70)
+    } else {
+      NULL
+    }
   )
 
   # the interval of the effect concentration, if the engine reported one

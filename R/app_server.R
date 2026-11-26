@@ -530,9 +530,36 @@ appServer <- function(input, output, session, defaults = NULL) {
     filterStats(appData$stats, table_search(), table_filters())
   })
 
-  output$mzTable <- reactable::renderReactable(
-    resultTable(tableRows(), plot_ready = appData$show_plot)
-  )
+  # reactable reports the order and the page it shows. The order is given to the
+  # table when it is built again (after another model was fitted for one feature,
+  # for example), the page after it exists: only that one row changes, everything
+  # else the user was looking at stays.
+  tableSorted <- reactive({
+    input[[paste0("mzTable__reactable__sorted")]]
+  })
+
+  output$mzTable <- reactable::renderReactable({
+    rows <- tableRows()
+    # isolated: sorting must not render the table again, it only says where the
+    # rows were when it was built
+    sorted <- isolate(tableSorted())
+    page <- isolate(input[[paste0("mzTable__reactable__page")]])
+    pages <- max(1L, ceiling(nrow(rows) / 20))
+    if (length(page) != 1L || !is.finite(page)) {
+      page <- 1L
+    }
+    page <- min(page, pages)
+
+    # the table is not sent yet: the page has to wait until it is, so it is set
+    # after this flush and not before it
+    if (page > 1L) {
+      session$onFlushed(function() {
+        reactable::updateReactable("mzTable", page = as.integer(page))
+      }, once = TRUE)
+    }
+
+    resultTable(rows, plot_ready = appData$show_plot, sorted = sorted)
+  })
 
   # the model of one feature was changed in the table: fit that feature again and
   # take its numbers into the table. Everything else in the result stays, so this
