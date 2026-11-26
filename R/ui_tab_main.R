@@ -122,19 +122,11 @@ mainTab <- function(defaults) {
                )
              ),
              # one field per column, like the filter row of the table before:
-             # "306" contains, "> 0.7" larger, "800-1000" between
+             # "306" contains, "> 0.7" larger, "800-1000" between. The columns
+             # come from the server, so a column that appears later (the cluster
+             # label) gets its field with it.
              fluidRow(
-               column(12, style = "display: flex; gap: 4px; align-items: flex-end; padding: 0 0 4px 0;",
-                      lapply(resultFilterColumns(), function(column) {
-                        div(style = "flex: 1 1 0; min-width: 60px;",
-                            tags$label(column, `for` = paste0("mzFilter_", column),
-                                       style = paste("margin: 0; font-weight: normal;",
-                                                     "font-size: 70%; color: #555;")),
-                            textInput(inputId = paste0("mzFilter_", column),
-                                      label = NULL, width = "100%",
-                                      placeholder = "All"))
-                      })
-               )
+               column(12, uiOutput("mzTableFilters"))
              ),
              fluidRow(
                reactable::reactableOutput("mzTable") %>%

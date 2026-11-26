@@ -192,11 +192,19 @@ test_that("the columns that can be filtered are the ones in the table", {
   stats <- data.frame(mz = 1, mzIdx = 1, pEC50 = 1, R2 = 1,
                       systematic_error = 1, log2FC = 1, FS = 1, FV = 1,
                       FZ = 1, CRS = 1, fit = "4PL",
-                      extra = "x", stringsAsFactors = FALSE)
+                      pEC50_low = 1, pEC50_high = 1, AIC_4PL = 1,
+                      cluster = "A", stringsAsFactors = FALSE)
 
   columns <- resultFilterColumns(stats)
   expect_equal(columns[1], "mz")
   expect_true(all(c("R2", "log2FC", "fit") %in% columns))
-  expect_false("extra" %in% columns)
-  expect_equal(resultFilterColumns(data.frame(a = 1)), character(0))
+  # a column that comes later - the cluster label - gets a field as well
+  expect_true("cluster" %in% columns)
+  # the columns drawn inside another cell stay without a field of their own
+  expect_false(any(c("pEC50_low", "pEC50_high", "AIC_4PL", "check") %in% columns))
+
+  # the example in a field fits the column
+  expect_equal(filterHint("mz"), "800-900")
+  expect_match(filterHint("R2"), "^>")
+  expect_equal(filterHint("fit"), "4PL")
 })

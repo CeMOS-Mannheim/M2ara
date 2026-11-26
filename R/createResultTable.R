@@ -21,15 +21,35 @@ resultTableData <- function(stats) {
 }
 
 # The columns that can be filtered, in the order they appear in the table. The
-# filter row above the table has one field per column, so this list is what the
-# UI and the server agree on.
+# filter row above the table has one field per column, so this list is what the UI
+# and the server agree on. A column that comes later - the cluster label, for
+# example - appears in the filter row with it.
 resultFilterColumns <- function(stats = NULL) {
   columns <- c("mz", "mzIdx", "pEC50", "R2", "systematic_error", "log2FC",
                "FS", "FV", "FZ", "CRS", "fit")
   if (is.null(stats)) {
     return(columns)
   }
-  columns[columns %in% names(stats)]
+
+  # the columns that are drawn inside another cell or hidden behind it are not
+  # worth a filter of their own
+  hidden <- c("check", "pEC50_low", "pEC50_high", "AIC_4PL", "AIC_5PL",
+              "AIC_BC")
+  extra <- setdiff(names(stats), c(columns, hidden))
+
+  c(columns[columns %in% names(stats)], extra)
+}
+
+# What a field of the filter row shows as an example. The columns are used in
+# different ways (a mass is a range, a score a threshold, a model a name), so one
+# placeholder does not fit all of them.
+filterHint <- function(column) {
+  switch(column,
+         mz = "800-900",
+         mzIdx = "24",
+         fit = "4PL",
+         cluster = "A",
+         "> 0.7")
 }
 
 # The rows the table shows.

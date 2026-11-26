@@ -450,14 +450,66 @@ appServer <- function(input, output, session, defaults = NULL) {
     if (is.null(value)) "" else value
   }), 250)
 
+  # the columns that can be filtered: the ones in the table that is shown now. A
+  # column that comes later (the cluster label) gets its field with it.
+  filterColumns <- reactive({
+    resultFilterColumns(appData$stats)
+  })
+
+  # what was typed into the fields. It is kept here and not in the rendered UI, so
+  # the row can be built again when the columns change without losing the text.
+  filterValues <- reactiveVal(list())
+
+  output$mzTableFilters <- renderUI({
+    columns <- filterColumns()
+    # isolated: typing into a field must not render the row again (which would
+    # take the focus out of the field)
+    values <- isolate(filterValues())
+
+    column(12, style = paste("display: flex; gap: 4px; align-items: flex-end;",
+                             "padding: 0 0 4px 0;"),
+           lapply(columns, function(column) {
+             div(style = "flex: 1 1 0; min-width: 60px;",
+                 tags$label(column, `for` = paste0("mzFilter_", column),
+                            style = paste("margin: 0; font-weight: normal;",
+                                          "font-size: 70%; color: #555;")),
+                 # a plain input with oninput: a textInput only reports a new
+                 # value when the field loses the focus, and a filter should
+                 # apply while typing
+                 tags$input(id = paste0("mzFilter_", column), type = "text",
+                            class = "form-control",
+                            style = "height: 28px; padding: 2px 6px;",
+                            value = if (is.null(values[[column]])) "" else values[[column]],
+                            placeholder = filterHint(column),
+                            oninput = paste0("Shiny.setInputValue('", 
+                                             paste0("mzFilter_", column),
+                                             "', this.value, {priority: 'event'});")))
+           })
+    )
+  })
+
+  # keep what was typed
+  observe({
+    columns <- filterColumns()
+    values <- isolate(filterValues())
+    changed <- FALSE
+    for (column in columns) {
+      value <- input[[paste0("mzFilter_", column)]]
+      if (is.null(value) || identical(values[[column]], value)) {
+        next
+      }
+      values[[column]] <- value
+      changed <- TRUE
+    }
+    if (changed) {
+      filterValues(values)
+    }
+  })
+
   # one filter field per column, collected into a named list
   table_filters <- shiny::debounce(reactive({
-    values <- lapply(resultFilterColumns(), function(column) {
-      value <- input[[paste0("mzFilter_", column)]]
-      if (is.null(value)) "" else value
-    })
-    names(values) <- resultFilterColumns()
-    values
+    values <- filterValues()
+    values[intersect(names(values), filterColumns())]
   }), 300)
 
   observeEvent(input$mzTableSearchClear, {
@@ -465,9 +517,10 @@ appServer <- function(input, output, session, defaults = NULL) {
   })
 
   observeEvent(input$mzTableFilterClear, {
-    for (column in resultFilterColumns()) {
+    for (column in filterColumns()) {
       updateTextInput(session, paste0("mzFilter_", column), value = "")
     }
+    filterValues(list())
   })
 
   # the rows the table shows: the statistics, narrowed by the search and the
