@@ -139,8 +139,7 @@ test_that("the table is a reactable and knows its columns", {
   expect_s3_class(placeholder, "reactable")
 })
 
-
-test_that("a filter conditions on single columns", {
+test_that("a column filter works like the filter row of a table", {
   stats <- data.frame(
     mz = c(306.091, 855.5, 901.2, 1200.4),
     mzIdx = 1:4,
@@ -151,40 +150,53 @@ test_that("a filter conditions on single columns", {
     stringsAsFactors = FALSE
   )
 
-  # a condition on one column
-  expect_equal(filterStats(stats, "", "R2 > 0.7")$mzIdx, c(1L, 2L, 4L))
-  expect_equal(filterStats(stats, "", "log2FC > 1")$mzIdx, c(2L, 4L))
-  expect_equal(filterStats(stats, "", "mz 800-1000")$mzIdx, c(2L, 3L))
-  expect_equal(filterStats(stats, "", "mz 1000:800")$mzIdx, c(2L, 3L))
-  expect_equal(filterStats(stats, "", "fit = 4PL")$mzIdx, c(1L, 3L))
-  expect_equal(filterStats(stats, "", "fit != 4PL")$mzIdx, c(2L, 4L))
+  # an empty field and "All" do not restrict anything
+  expect_equal(nrow(filterStats(stats, "", list(mz = ""))), 4L)
+  expect_equal(nrow(filterStats(stats, "", list(mz = "All"))), 4L)
+  expect_equal(nrow(filterStats(stats, "", NULL)), 4L)
 
-  # several conditions are combined
-  expect_equal(filterStats(stats, "", "fit = 4PL, R2 > 0.5")$mzIdx, 1L)
-  expect_equal(nrow(filterStats(stats, "", "fit = BC")), 0L)
+  # plain text is contained in the value, as in the table before
+  expect_equal(filterStats(stats, "", list(mz = "306"))$mzIdx, 1L)
+  expect_equal(filterStats(stats, "", list(fit = "4PL"))$mzIdx, c(1L, 3L))
+  expect_equal(nrow(filterStats(stats, "", list(fit = "bc"))), 0L)
+
+  # a comparison
+  expect_equal(filterStats(stats, "", list(R2 = "> 0.7"))$mzIdx, c(1L, 2L, 4L))
+  expect_equal(filterStats(stats, "", list(log2FC = ">1"))$mzIdx, c(2L, 4L))
+  expect_equal(filterStats(stats, "", list(log2FC = "< 0"))$mzIdx, 1L)
+  expect_equal(filterStats(stats, "", list(fit = "= 4PL"))$mzIdx, c(1L, 3L))
+  expect_equal(filterStats(stats, "", list(fit = "!= 4PL"))$mzIdx, c(2L, 4L))
+
+  # a range, in both orders
+  expect_equal(filterStats(stats, "", list(mz = "800-1000"))$mzIdx, c(2L, 3L))
+  expect_equal(filterStats(stats, "", list(mz = "1000:800"))$mzIdx, c(2L, 3L))
 
   # a feature without a value drops out of a numeric condition
-  expect_equal(filterStats(stats, "", "pEC50 > 0")$mzIdx, c(1L, 4L))
+  expect_equal(filterStats(stats, "", list(pEC50 = "> 0"))$mzIdx, c(1L, 4L))
+
+  # several columns are combined with AND
+  expect_equal(filterStats(stats, "",
+                           list(fit = "4PL", R2 = "> 0.5"))$mzIdx, 1L)
+  expect_equal(nrow(filterStats(stats, "",
+                                list(fit = "4PL", R2 = "> 0.99"))), 0L)
 
   # search and filter work together
-  expect_equal(filterStats(stats, "306", "R2 > 0.9")$mzIdx, 1L)
-  expect_equal(nrow(filterStats(stats, "855", "R2 > 0.9")), 0L)
+  expect_equal(filterStats(stats, "306", list(R2 = "> 0.9"))$mzIdx, 1L)
+  expect_equal(nrow(filterStats(stats, "855", list(R2 = "> 0.9"))), 0L)
+
+  # a column that is not in the table is ignored
+  expect_equal(nrow(filterStats(stats, "", list(gibtEsNicht = "1"))), 4L)
 })
 
-test_that("a filter that cannot be read is reported", {
-  stats <- data.frame(mz = c(306.091, 855.5), R2 = c(0.95, 0.4),
-                      stringsAsFactors = FALSE)
+test_that("the columns that can be filtered are the ones in the table", {
+  stats <- data.frame(mz = 1, mzIdx = 1, pEC50 = 1, R2 = 1,
+                      systematic_error = 1, log2FC = 1, FS = 1, FV = 1,
+                      FZ = 1, CRS = 1, fit = "4PL",
+                      extra = "x", stringsAsFactors = FALSE)
 
-  parsed <- parseFilter("Tiefe > 3", names(stats))
-  expect_length(parsed$conditions, 0L)
-  expect_equal(parsed$unknown, "Tiefe > 3")
-
-  filtered <- filterStats(stats, "", "Tiefe > 3")
-  expect_equal(nrow(filtered), 2L)
-  expect_equal(attr(filtered, "unknownFilter"), "Tiefe > 3")
-
-  # a readable condition next to an unreadable one still applies
-  mixed <- filterStats(stats, "", "R2 > 0.7, Tiefe > 3")
-  expect_equal(mixed$mz, 306.091)
-  expect_equal(attr(mixed, "unknownFilter"), "Tiefe > 3")
+  columns <- resultFilterColumns(stats)
+  expect_equal(columns[1], "mz")
+  expect_true(all(c("R2", "log2FC", "fit") %in% columns))
+  expect_false("extra" %in% columns)
+  expect_equal(resultFilterColumns(data.frame(a = 1)), character(0))
 })

@@ -28,11 +28,13 @@ selectDir <- function(appData, input, output = NULL, defaults = NULL, session = 
 
     appData$selected_dir <- chosen
 
-    # a different dataset starts with an empty search and filter: conditions from
+    # a different dataset starts with an empty search and empty filters: text from
     # the previous one would hide its features without an obvious reason
     if (!is.null(session)) {
       updateTextInput(session, "mzTableSearch", value = "")
-      updateTextInput(session, "mzTableFilter", value = "")
+      for (column in resultFilterColumns()) {
+        updateTextInput(session, paste0("mzFilter_", column), value = "")
+      }
     }
 
     # the format is read from the folder, the user does not have to choose it

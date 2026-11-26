@@ -442,44 +442,39 @@ appServer <- function(input, output, session, defaults = NULL) {
       type = "message", duration = 5
     )
   })
-  # the search and the filter of the peak table. They belong to the app, not to
-  # the table widget: only that way does the text survive when the table is
+  # the search and the column filters of the peak table. They belong to the app,
+  # not to the table widget: only that way does the text survive when the table is
   # rendered again (after another model was fitted for a feature, for example).
   table_search <- shiny::debounce(reactive({
     value <- input$mzTableSearch
     if (is.null(value)) "" else value
   }), 250)
 
-  table_filter <- shiny::debounce(reactive({
-    value <- input$mzTableFilter
-    if (is.null(value)) "" else value
-  }), 400)
+  # one filter field per column, collected into a named list
+  table_filters <- shiny::debounce(reactive({
+    values <- lapply(resultFilterColumns(), function(column) {
+      value <- input[[paste0("mzFilter_", column)]]
+      if (is.null(value)) "" else value
+    })
+    names(values) <- resultFilterColumns()
+    values
+  }), 300)
 
   observeEvent(input$mzTableSearchClear, {
     updateTextInput(session, "mzTableSearch", value = "")
   })
 
   observeEvent(input$mzTableFilterClear, {
-    updateTextInput(session, "mzTableFilter", value = "")
+    for (column in resultFilterColumns()) {
+      updateTextInput(session, paste0("mzFilter_", column), value = "")
+    }
   })
 
   # the rows the table shows: the statistics, narrowed by the search and the
-  # filter. Both are reactive, so the table is rendered again when either of them
+  # filters. Both are reactive, so the table is rendered again when either of them
   # changes - and the text stays where the user typed it.
   tableRows <- reactive({
-    filterStats(appData$stats, table_search(), table_filter())
-  })
-
-  # a filter term that could not be read is said out loud; silencing it would look
-  # like a filter that does nothing
-  observeEvent(tableRows(), {
-    unknown <- attr(tableRows(), "unknownFilter")
-    if (length(unknown) > 0L) {
-      showNotification(
-        sprintf("This filter is not understood: %s", paste(unknown, collapse = ", ")),
-        type = "warning", duration = 8, id = "mzTableFilterUnknown"
-      )
-    }
+    filterStats(appData$stats, table_search(), table_filters())
   })
 
   output$mzTable <- reactable::renderReactable(
@@ -1138,12 +1133,7 @@ appServer <- function(input, output, session, defaults = NULL) {
       if (is.null(flat)) {
         flat <- numeric(0)
       }
-      if (length(flat) > 0L) {
-        clusters <- bind_rows(
-          clusters,
-          tibble(mzIdx = as.numeric(flat), cluster = 0L)
-        )
-      }
+      clusters <- clustersWithFlat(clusters, flat)
       appData$stats <- appData$stats_original %>%
         left_join(clusters, by = join_by(mzIdx))
       message("Updated peak table with clustering data.\n")

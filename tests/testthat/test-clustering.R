@@ -80,3 +80,25 @@ test_that("the clustering runs in a background process", {
   models <- clusterJobResult(job)
   expect_length(models, 2L)
 })
+
+
+test_that("the flat curves join the cluster labels of the table", {
+  clusters <- tibble::tibble(
+    mzIdx = c(2, 5, 9),
+    cluster = factor(c("1", "2", "1"), levels = c("1", "2"))
+  )
+
+  # the factor becomes text, the flat curves are the group 0
+  joined <- clustersWithFlat(clusters, c(1, 3))
+  expect_type(joined$cluster, "character")
+  expect_equal(nrow(joined), 5L)
+  expect_equal(sort(joined$mzIdx), c(1, 2, 3, 5, 9))
+  expect_equal(joined$cluster[joined$mzIdx == 1], "0")
+  expect_equal(joined$cluster[joined$mzIdx == 3], "0")
+  expect_equal(joined$cluster[joined$mzIdx == 2], "1")
+
+  # without flat curves nothing is added
+  alone <- clustersWithFlat(clusters, numeric(0))
+  expect_equal(nrow(alone), 3L)
+  expect_type(alone$cluster, "character")
+})

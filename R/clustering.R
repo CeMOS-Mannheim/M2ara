@@ -166,6 +166,23 @@ extractLaClusters <- function(models, k = 2) {
   return(df)
 }
 
+# The cluster of every feature, including the ones that were not clustered.
+#
+# latrend returns the assignments as a factor; the flat curves are added as the
+# label "0", so the column is text for all rows and nothing of it disappears from
+# the table.
+clustersWithFlat <- function(clusters, flat) {
+  clusters$cluster <- as.character(clusters$cluster)
+  if (length(flat) == 0L) {
+    return(clusters)
+  }
+
+  bind_rows(
+    clusters,
+    tibble(mzIdx = as.numeric(flat), cluster = rep("0", length(flat)))
+  )
+}
+
 # Fitted curves per cluster, the way latrend plots them (one facet per cluster).
 #
 # plotly does not clip traces to the facet panel and the default strip band lies

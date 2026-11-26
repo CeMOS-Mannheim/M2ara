@@ -100,9 +100,9 @@ mainTab <- function(defaults) {
                                    label = "Deselect all",
                                    icon = icon("square-check"),
                                    style = 'padding:2px 8px; font-size:75%'),
-                      # the search and the filter belong to the app, so their text
-                      # survives when the table is rendered again (e.g. after
-                      # fitting another model)
+                      # search and filter belong to the app, so their text survives
+                      # when the table is rendered again (e.g. after fitting
+                      # another model)
                       div(style = "margin-left: auto; display: flex; align-items: center; gap: 4px;",
                           tags$label("Search", `for` = "mzTableSearch",
                                      style = "margin: 0; font-weight: normal; font-size: 75%;"),
@@ -114,18 +114,26 @@ mainTab <- function(defaults) {
                                        icon = icon("xmark"),
                                        style = 'padding:2px 6px; font-size:75%',
                                        title = "Clear the search"),
-                          tags$label("Filter", `for` = "mzTableFilter",
-                                     style = "margin: 0 0 0 6px; font-weight: normal; font-size: 75%;",
-                                     title = "Conditions per column, separated by commas"),
-                          div(style = "width: 260px;",
-                              textInput(inputId = "mzTableFilter", label = NULL,
-                                        width = "100%",
-                                        placeholder = "R2 > 0.7, mz 800-1000, log2FC > 1")),
                           actionButton(inputId = "mzTableFilterClear", label = NULL,
-                                       icon = icon("xmark"),
+                                       icon = icon("filter-circle-xmark"),
                                        style = 'padding:2px 6px; font-size:75%',
-                                       title = "Clear the filter")
+                                       title = "Clear all column filters")
                       )
+               )
+             ),
+             # one field per column, like the filter row of the table before:
+             # "306" contains, "> 0.7" larger, "800-1000" between
+             fluidRow(
+               column(12, style = "display: flex; gap: 4px; align-items: flex-end; padding: 0 0 4px 0;",
+                      lapply(resultFilterColumns(), function(column) {
+                        div(style = "flex: 1 1 0; min-width: 60px;",
+                            tags$label(column, `for` = paste0("mzFilter_", column),
+                                       style = paste("margin: 0; font-weight: normal;",
+                                                     "font-size: 70%; color: #555;")),
+                            textInput(inputId = paste0("mzFilter_", column),
+                                      label = NULL, width = "100%",
+                                      placeholder = "All"))
+                      })
                )
              ),
              fluidRow(

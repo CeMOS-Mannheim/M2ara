@@ -20,17 +20,29 @@ resultTableData <- function(stats) {
         displayStats(stats))
 }
 
+# The columns that can be filtered, in the order they appear in the table. The
+# filter row above the table has one field per column, so this list is what the
+# UI and the server agree on.
+resultFilterColumns <- function(stats = NULL) {
+  columns <- c("mz", "mzIdx", "pEC50", "R2", "systematic_error", "log2FC",
+               "FS", "FV", "FZ", "CRS", "fit")
+  if (is.null(stats)) {
+    return(columns)
+  }
+  columns[columns %in% names(stats)]
+}
+
 # The rows the table shows.
 #
-# `query`   is a plain text search: it looks for the text anywhere in the row, so
-#           "306" finds the feature, "5PL" the curves of that family.
-# `filter`  are conditions, one per column, separated by commas:
-#             R2 > 0.7
-#             mz 800-1000          (or mz 800:1000)
-#             log2FC > 1
-#             fit = 4PL
-#           A term that cannot be read is reported, not ignored silently.
-filterStats <- function(stats, query, filter = NULL) {
+# `query`    is a plain text search over the whole row: "306" finds the feature,
+#            "5PL" the curves of that family.
+# `filters`  is a list with one entry per column, as typed into the filter row:
+#              "306"      rows whose column contains 306      (as in DataTables)
+#              "> 0.7"    larger than 0.7
+#              "800-1000" between 800 and 1000
+#              "4PL"      rows whose column contains 4PL
+#            "All", an empty field or a missing entry does not restrict anything.
+filterStats <- function(stats, query = NULL, filters = NULL) {
   if (is.null(stats) || nrow(stats) == 0L) {
     return(stats)
   }
@@ -46,76 +58,41 @@ filterStats <- function(stats, query, filter = NULL) {
     rows <- rows & grepl(tolower(query), tolower(haystack), fixed = TRUE)
   }
 
-  parsed <- parseFilter(filter, names(stats))
-  for (condition in parsed$conditions) {
-    rows <- rows & applyFilterCondition(stats, condition)
-  }
-
-  result <- stats[rows, , drop = FALSE]
-  if (length(parsed$unknown) > 0L) {
-    attr(result, "unknownFilter") <- parsed$unknown
-  }
-  result
-}
-
-# A filter condition as it was typed:
-#
-#   list(column = "R2", type = "numeric", op = ">", value = 0.7)
-#   list(column = "mz", type = "range", low = 800, high = 1000)
-#   list(column = "fit", type = "text", op = "=", value = "4PL")
-#
-# Unknown columns and unreadable values come back in `unknown` so the app can say
-# what it did not understand.
-parseFilter <- function(text, columns) {
-  text <- trimws(paste(text, collapse = " "))
-  if (!nzchar(text) || length(columns) == 0L) {
-    return(list(conditions = list(), unknown = character(0)))
-  }
-
-  terms <- trimws(strsplit(text, ",", fixed = TRUE)[[1]])
-  terms <- terms[nzchar(terms)]
-
-  conditions <- list()
-  unknown <- character(0)
-  for (term in terms) {
-    condition <- parseFilterTerm(term, columns)
-    if (is.null(condition)) {
-      unknown <- c(unknown, term)
-    } else {
-      conditions[[length(conditions) + 1L]] <- condition
+  if (length(filters) > 0L) {
+    shown <- displayStats(stats)
+    for (column in names(filters)) {
+      values <- shown[[column]]
+      if (is.null(values)) {
+        next
+      }
+      rows <- rows & columnFilterMask(values, stats[[column]], filters[[column]])
     }
   }
 
-  list(conditions = conditions, unknown = unknown)
+  stats[rows, , drop = FALSE]
 }
 
-parseFilterTerm <- function(term, columns) {
-  # the first word is the column, the rest the condition
-  split <- regexpr("\\s", term)
-  if (split < 1L) {
-    return(NULL)
-  }
-  column <- substring(term, 1L, split - 1L)
-  rest <- trimws(substring(term, split + 1L))
-  if (!nzchar(rest)) {
-    return(NULL)
+# The mask of one column filter. `shown` are the values as the table shows them
+# (what a text search looks at), `raw` the numbers a comparison works with.
+columnFilterMask <- function(shown, raw, text) {
+  text <- trimws(paste(text, collapse = " "))
+  if (!nzchar(text) || tolower(text) == "all") {
+    return(rep(TRUE, length(shown)))
   }
 
-  index <- match(tolower(column), tolower(columns))
-  if (is.na(index)) {
-    return(NULL)
-  }
-  column <- columns[[index]]
-
+  # an operator has to come first, otherwise "-1" would be read as a range
   for (operator in c(">=", "<=", "!=", "==", ">", "<", "=")) {
-    if (startsWith(rest, operator)) {
-      value <- trimws(substring(rest, nchar(operator) + 1L))
-      return(textOrNumberCondition(column, operator, value))
+    if (startsWith(text, operator)) {
+      value <- trimws(substring(text, nchar(operator) + 1L))
+      if (!nzchar(value)) {
+        return(rep(TRUE, length(shown)))
+      }
+      return(comparisonMask(raw, operator, value))
     }
   }
 
   # a bare "800-1000" is a range
-  range <- regmatches(rest, regexec("^(-?[0-9.]+)\\s*[-:]\\s*(-?[0-9.]+)$", rest))[[1]]
+  range <- regmatches(text, regexec("^(-?[0-9.]+)\\s*[-:]\\s*(-?[0-9.]+)$", text))[[1]]
   if (length(range) == 3L) {
     low <- suppressWarnings(as.numeric(range[2L]))
     high <- suppressWarnings(as.numeric(range[3L]))
@@ -125,58 +102,38 @@ parseFilterTerm <- function(term, columns) {
         low <- high
         high <- swapped
       }
-      return(list(column = column, type = "range", low = low, high = high))
+      numbers <- suppressWarnings(as.numeric(raw))
+      return(!is.na(numbers) & numbers >= low & numbers <= high)
     }
   }
 
-  textOrNumberCondition(column, "=", rest)
+  # plain text: contained in the value, case does not matter - the same as the
+  # column filters of the table before
+  grepl(tolower(text), tolower(as.character(shown)), fixed = TRUE)
 }
 
-textOrNumberCondition <- function(column, operator, value) {
-  if (!nzchar(value)) {
-    return(NULL)
-  }
+comparisonMask <- function(raw, operator, value) {
   number <- suppressWarnings(as.numeric(value))
   if (is.finite(number)) {
-    return(list(column = column, type = "numeric", op = operator, value = number))
-  }
-  if (operator %in% c(">", "<", ">=", "<=")) {
-    return(NULL)  # text can only be compared for equality
-  }
-  list(column = column, type = "text", op = operator, value = value)
-}
-
-applyFilterCondition <- function(stats, condition) {
-  values <- stats[[condition$column]]
-  if (is.null(values)) {
-    return(rep(FALSE, nrow(stats)))
+    numbers <- suppressWarnings(as.numeric(raw))
+    return(switch(operator,
+                  ">" = !is.na(numbers) & numbers > number,
+                  "<" = !is.na(numbers) & numbers < number,
+                  ">=" = !is.na(numbers) & numbers >= number,
+                  "<=" = !is.na(numbers) & numbers <= number,
+                  "!=" = is.na(numbers) | numbers != number,
+                  !is.na(numbers) & numbers == number))
   }
 
-  if (identical(condition$type, "range")) {
-    numbers <- suppressWarnings(as.numeric(values))
-    return(!is.na(numbers) & numbers >= condition$low & numbers <= condition$high)
-  }
-
-  if (identical(condition$type, "numeric")) {
-    numbers <- suppressWarnings(as.numeric(values))
-    value <- condition$value
-    return(switch(condition$op,
-                  ">" = !is.na(numbers) & numbers > value,
-                  "<" = !is.na(numbers) & numbers < value,
-                  ">=" = !is.na(numbers) & numbers >= value,
-                  "<=" = !is.na(numbers) & numbers <= value,
-                  "!=" = is.na(numbers) | numbers != value,
-                  !is.na(numbers) & numbers == value))
-  }
-
-  text <- tolower(as.character(values))
-  value <- tolower(condition$value)
-  if (identical(condition$op, "!=")) {
+  text <- tolower(as.character(raw))
+  value <- tolower(value)
+  if (identical(operator, "!=")) {
     !is.na(text) & text != value
-  } else if (identical(condition$op, "=")) {
-    !is.na(text) & (text == value | grepl(value, text, fixed = TRUE))
+  } else if (operator %in% c("=", "==")) {
+    !is.na(text) & text == value
   } else {
-    !is.na(text) & grepl(value, text, fixed = TRUE)
+    # text cannot be ordered
+    rep(TRUE, length(text))
   }
 }
 
