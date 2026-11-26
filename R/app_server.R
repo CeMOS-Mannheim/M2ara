@@ -473,17 +473,22 @@ appServer <- function(input, output, session, defaults = NULL) {
                  tags$label(column, `for` = paste0("mzFilter_", column),
                             style = paste("margin: 0; font-weight: normal;",
                                           "font-size: 70%; color: #555;")),
-                 # a plain input with oninput: a textInput only reports a new
-                 # value when the field loses the focus, and a filter should
-                 # apply while typing
+                 # the filter applies when the field is done - Enter or leaving
+                 # it - and not on every keystroke: "800-900" passes through
+                 # "800" and "800-" on the way, and the table should not
+                 # flicker through the states in between
                  tags$input(id = paste0("mzFilter_", column), type = "text",
                             class = "form-control",
                             style = "height: 28px; padding: 2px 6px;",
                             value = if (is.null(values[[column]])) "" else values[[column]],
                             placeholder = filterHint(column),
-                            oninput = paste0("Shiny.setInputValue('", 
-                                             paste0("mzFilter_", column),
-                                             "', this.value, {priority: 'event'});")))
+                            onchange = paste0("Shiny.setInputValue('",
+                                              paste0("mzFilter_", column),
+                                              "', this.value, {priority: 'event'});"),
+                            onkeydown = paste0("if (event.key === 'Enter' || ",
+                                               "event.keyCode === 13) {",
+                                               " event.preventDefault();",
+                                               " this.blur(); }")))
            })
     )
   })

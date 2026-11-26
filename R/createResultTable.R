@@ -11,8 +11,11 @@
 
 # the table as it is shown: the checkbox column in front, the rest rounded for
 # reading. The rounding happens in displayStats(), the values behind it stay.
+#
+# A table without rows keeps its columns: a filter that matches nothing must show
+# an empty table, not a table without columns (which a widget cannot draw).
 resultTableData <- function(stats) {
-  if (is.null(stats) || nrow(stats) == 0L) {
+  if (is.null(stats)) {
     return(data.frame(check = character(0), stringsAsFactors = FALSE))
   }
 
@@ -111,13 +114,19 @@ columnFilterMask <- function(shown, raw, text) {
     }
   }
 
-  # a bare "800-1000" is a range
-  range <- regmatches(text, regexec("^(-?[0-9.]+)\\s*[-:]\\s*(-?[0-9.]+)$", text))[[1]]
+  # a bare "800-1000" is a range, "800-" means "from 800 on" and "-900"
+  # "up to 900" - a filter that is still being typed must not empty the table
+  range <- regmatches(text, regexec(
+    "^(-?[0-9.]+)?\\s*[-:]\\s*(-?[0-9.]+)?$", text))[[1]]
+  if (length(range) == 3L && !nzchar(range[2L]) && !nzchar(range[3L])) {
+    # just a "-" or a ":" - nothing to restrict yet
+    return(rep(TRUE, length(shown)))
+  }
   if (length(range) == 3L) {
-    low <- suppressWarnings(as.numeric(range[2L]))
-    high <- suppressWarnings(as.numeric(range[3L]))
-    if (is.finite(low) && is.finite(high)) {
-      if (low > high) {
+    low <- if (nzchar(range[2L])) suppressWarnings(as.numeric(range[2L])) else -Inf
+    high <- if (nzchar(range[3L])) suppressWarnings(as.numeric(range[3L])) else Inf
+    if (is.finite(low) || is.finite(high)) {
+      if (is.finite(low) && is.finite(high) && low > high) {
         swapped <- low
         low <- high
         high <- swapped

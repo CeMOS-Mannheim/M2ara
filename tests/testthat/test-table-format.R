@@ -208,3 +208,30 @@ test_that("the columns that can be filtered are the ones in the table", {
   expect_match(filterHint("R2"), "^>")
   expect_equal(filterHint("fit"), "4PL")
 })
+
+
+test_that("a filter that is still being typed does not empty the table", {
+  stats <- data.frame(
+    mz = c(306.091, 855.5, 901.2, 1200.4),
+    mzIdx = 1:4,
+    R2 = c(0.95, 0.72, 0.4, 0.99),
+    stringsAsFactors = FALSE
+  )
+
+  # "800-" means "from 800 on", "-900" means "up to 900"
+  expect_equal(filterStats(stats, "", list(mz = "800-"))$mzIdx, c(2L, 3L, 4L))
+  expect_equal(filterStats(stats, "", list(mz = "-900"))$mzIdx, c(1L, 2L))
+  expect_equal(filterStats(stats, "", list(mz = "800-1000"))$mzIdx, c(2L, 3L))
+  # a single "-" or ":" does not restrict anything
+  expect_equal(nrow(filterStats(stats, "", list(mz = "-"))), 4L)
+  expect_equal(nrow(filterStats(stats, "", list(mz = ":"))), 4L)
+
+  # a filter that matches nothing gives an empty table with columns, not a
+  # table without columns (a widget cannot draw that)
+  empty <- filterStats(stats, "", list(mz = "gibtsnicht"))
+  expect_equal(nrow(empty), 0L)
+  expect_equal(names(resultTableData(empty)), names(resultTableData(stats)))
+  expect_s3_class(resultTable(empty, plot_ready = TRUE), "reactable")
+  expect_equal(nrow(resultTableData(stats[0, , drop = FALSE])), 0L)
+  expect_true("mz" %in% names(resultTableData(stats[0, , drop = FALSE])))
+})
