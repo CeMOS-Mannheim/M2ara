@@ -445,11 +445,18 @@ appServer <- function(input, output, session, defaults = NULL) {
   # first initialization
   output$mzTable <- createDataTable(appData$stats,
                                     plot_ready = appData$show_plot)
+  # a handle to the table as it stands in the browser, so a change can be sent
+  # into it instead of rendering the whole table again
+  table_proxy <- DT::dataTableProxy("mzTable")
 
   # on reprocess or if data is send from PCA or clustering
   observeEvent(appData$stats, {
-    # the search, the column filters and the page are kept by the table itself
-    # (stateSave), so a rebuild after a fit does not lose them
+    # a single row was updated in the table that is already there: rendering the
+    # whole table would throw away the search, the filters and the page
+    if (isTRUE(appData$table_rows_only)) {
+      appData$table_rows_only <- FALSE
+      return()
+    }
     output$mzTable <- createDataTable(appData$stats,
                                       plot_ready = appData$show_plot)
   })
@@ -457,7 +464,7 @@ appServer <- function(input, output, session, defaults = NULL) {
   # the model of one feature was changed in the table: fit that feature again and
   # take its numbers into the table. Everything else in the result stays, so this
   # is a fit of one curve, not a run.
-  observeEvent(input$mzTableModel, {
+  observeEvent(input$mzTableModel, tryCatch({
     change <- input$mzTableModel
     if (is.null(change) || is.null(change$mzIdx) || is.null(change$model)) {
       return()
@@ -465,6 +472,7 @@ appServer <- function(input, output, session, defaults = NULL) {
     if (is.null(appData$res)) {
       return()
     }
+    message("DEBUG model change: ", change$mzIdx, " -> ", change$model)
 
     # the model it already has? then there is nothing to fit. The browser also
     # filters that, but a redraw can report the same value again
@@ -540,7 +548,12 @@ appServer <- function(input, output, session, defaults = NULL) {
         }
       }
       appData$stats_original <- stats
+      # the table in the browser is updated in place: only this row changes, the
+      # search, the filters and the page stay as they are
+      appData$table_rows_only <- TRUE
       appData$stats <- stats
+      DT::replaceData(table_proxy, tableData(appData$stats),
+                      resetPaging = FALSE, rownames = FALSE)
     } else {
       # the table does not know the feature (should not happen): rebuild it
       stats <- getStatistics(res) %>%
@@ -554,7 +567,9 @@ appServer <- function(input, output, session, defaults = NULL) {
               format(stats$mz[i], nsmall = 3), change$model),
       type = "message", duration = 4
     )
-  })
+  }, error = function(cond) {
+    message("DEBUG observer error: ", conditionMessage(cond))
+  }))
 
   ### curve and peak plots ####
   # at most 4 features can be compared
@@ -1104,7 +1119,8 @@ appServer <- function(input, output, session, defaults = NULL) {
 
   ### save settings ####
   observeEvent(input$saveSettings, {
-    saveSettings(input, filename = "settings.csv", info_state = appData$info_state)
+    saveSettings(input, filename = "settings.csv", info_state = appData$info_state,
+                 selected_dir = appData$selected_dir)
     settings_saved(Sys.time())
     showNotification("Settings saved to settings.csv.", type = "message", duration = 5)
   })

@@ -15,13 +15,23 @@ createDataTable <- function(stats, plot_ready) {
                            options = mzTableOptions(placeholder)))
     }
 
-    data <- cbind(tibble(" " = rep("", nrow(stats))), displayStats(stats))
+    data <- tableData(stats)
     DT::datatable(data, filter = "bottom", rownames = FALSE,
                   options = mzTableOptions(data, stats),
                   selection = "none")
   },
-  server = FALSE
+  # server = TRUE: the rows are sent page by page, so a single row can be replaced
+  # in the table that is already there - replaceData() only works in this mode,
+  # and the search field survives because the widget is not rebuilt
+  server = TRUE
   )
+}
+
+# The table as it is shown: the checkbox column in front, the rest rounded for
+# reading. Shared by the initial render and the update of a single row, so both
+# produce the same shape.
+tableData <- function(stats) {
+  cbind(tibble(" " = rep("", nrow(stats))), displayStats(stats))
 }
 
 # options of the peak table; the interval columns are shown inside the pEC50

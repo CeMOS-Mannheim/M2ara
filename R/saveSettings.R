@@ -1,6 +1,6 @@
 # the settings as a data frame (one row); pure function so it can also run in
 # a download handler or a background process
-settingsDataFrame <- function(input) {
+settingsDataFrame <- function(input, selected_dir = NULL) {
   inputList <- shiny::reactiveValuesToList(input)
 
   # filter inputs
@@ -35,11 +35,19 @@ settingsDataFrame <- function(input) {
     }
   }
 
+  # the folder may come from the settings file itself instead of the chooser; then
+  # input$dir is empty and the folder would be lost on the next start
+  if (is.null(fil_inputList$dir) && !is.null(selected_dir) &&
+      length(selected_dir) == 1L && nzchar(selected_dir)) {
+    fil_inputList$dir <- selected_dir
+  }
+
   fil_inputList
 }
 
-saveSettings <- function(input, filename = "settings.csv", info_state = NULL) {
-  settings <- settingsDataFrame(input)
+saveSettings <- function(input, filename = "settings.csv", info_state = NULL,
+                         selected_dir = NULL) {
+  settings <- settingsDataFrame(input, selected_dir = selected_dir)
 
   tryCatch({
     utils::write.csv(settings, file = filename, row.names = FALSE)
