@@ -1,4 +1,4 @@
-createDataTable <- function(stats, plot_ready) {
+createDataTable <- function(stats, plot_ready, search = NULL, search_cols = NULL) {
   DT::renderDataTable({
     # check if data is already prepared and if not show dummy table
     if (plot_ready == "FALSE") {
@@ -17,7 +17,9 @@ createDataTable <- function(stats, plot_ready) {
 
     data <- cbind(tibble(" " = rep("", nrow(stats))), displayStats(stats))
     DT::datatable(data, filter = "bottom", rownames = FALSE,
-                  options = mzTableOptions(data, stats), selection = "none")
+                  options = mzTableOptions(data, stats, search = search,
+                                             search_cols = search_cols),
+                  selection = "none")
   },
   server = FALSE
   )
@@ -26,7 +28,7 @@ createDataTable <- function(stats, plot_ready) {
 # options of the peak table; the interval columns are shown inside the pEC50
 # cell, so they are hidden and only read by the render function. The value stays
 # the sort key and the filter.
-mzTableOptions <- function(data, stats = NULL) {
+mzTableOptions <- function(data, stats = NULL, search = NULL, search_cols = NULL) {
   # DT counts the columns from 0, and the table starts with the checkbox column
   valueColumn <- match("pEC50", names(data)) - 1L
   hasInterval <- !is.na(valueColumn) && valueColumn >= 0L &&
@@ -137,7 +139,7 @@ mzTableOptions <- function(data, stats = NULL) {
     }
   }
 
-  list(
+  options <- list(
     searching = TRUE,
     lengthChange = FALSE,
     paging = TRUE,
@@ -182,6 +184,25 @@ mzTableOptions <- function(data, stats = NULL) {
        }"
     )
   )
+
+  # the search field survives a redraw: the table is rebuilt when a curve is
+  # fitted again, and a filter the user typed should still be in place afterwards
+  if (!is.null(search) && length(search) == 1L && !is.na(search) && nzchar(search)) {
+    options$search <- list(search = search)
+  }
+  # the table filters per column (filter = "bottom"), so the column searches are
+  # what has to come back - one entry per column, NULL where nothing was typed
+  if (!is.null(search_cols) && length(search_cols) == ncol(data)) {
+    options$searchCols <- lapply(search_cols, function(value) {
+      if (is.null(value) || length(value) == 0L || is.na(value) || !nzchar(value)) {
+        NULL
+      } else {
+        list(search = as.character(value))
+      }
+    })
+  }
+
+  options
 }
 # The table is for reading, not for computing: m/z keeps its decimals, the rest
 # is rounded so a column of similar numbers can be compared at a glance. Only the

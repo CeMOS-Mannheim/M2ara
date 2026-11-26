@@ -448,8 +448,22 @@ appServer <- function(input, output, session, defaults = NULL) {
 
   # on reprocess or if data is send from PCA or clustering
   observeEvent(appData$stats, {
+    # a filter the user typed stays when only a curve was fitted again; a new run
+    # starts with the full table
+    keep <- isTRUE(appData$keep_table_filter)
+    appData$keep_table_filter <- FALSE
+    # isolated: the observer must not rebuild the table on every keystroke
+    filter <- NULL
+    filter_cols <- NULL
+    if (keep) {
+      filter <- tryCatch(isolate(input$mzTable_search), error = function(e) NULL)
+      filter_cols <- tryCatch(isolate(input$mzTable_search_columns),
+                              error = function(e) NULL)
+    }
     output$mzTable <- createDataTable(appData$stats,
-                                      plot_ready = appData$show_plot)
+                                      plot_ready = appData$show_plot,
+                                      search = filter,
+                                      search_cols = filter_cols)
   })
 
   # the model of one feature was changed in the table: fit that feature again and
@@ -538,6 +552,8 @@ appServer <- function(input, output, session, defaults = NULL) {
         }
       }
       appData$stats_original <- stats
+      # the table is rebuilt, but a search the user typed should survive it
+      appData$keep_table_filter <- TRUE
       appData$stats <- stats
     } else {
       # the table does not know the feature (should not happen): rebuild it
