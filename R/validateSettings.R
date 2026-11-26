@@ -26,8 +26,8 @@ validateProcessingSettings <- function(settings) {
     problems <- c(problems, "The bin tolerance has to be greater than 0.")
   }
   if (!is.null(settings$fitEngine) &&
-      !settings$fitEngine %in% c("nplr", "drc")) {
-    problems <- c(problems, "The fit engine has to be one of nplr and drc.")
+      !settings$fitEngine %in% c("drc")) {
+    problems <- c(problems, "Only the fit engine 'drc' is available; 'nplr' was removed.")
   }
   if (!is.null(settings$fitModel) &&
       !settings$fitModel %in% c("prefer4PL", "best")) {

@@ -1,17 +1,17 @@
 ### Fit engine
 
-The dose-response curves of all peaks are fitted with one of two engines.
+The dose-response curves of all peaks are fitted with the `drc` engine. It fits
+the logistic curve (`LL.4`, `LL.5` when four parameters are not enough, and the
+Brain-Cousens curve for a biphasic response) with its own optimiser, reaches a
+smaller residual sum of squares on almost every peak and reports the
+uncertainty of the fit, which `getConfidenceIntervals()` returns.
 
-**drc** is the default. It fits the logistic curve (`LL.4`, and `LL.5` where four
-parameters are not enough) with its own optimiser. It reaches a smaller residual
-sum of squares on almost every peak, and it reports the uncertainty of the fit,
-which `getConfidenceIntervals()` returns.
+The `nplr` engine the earlier versions offered was removed: it is no longer
+maintained. A settings file that still says `nplr` is accepted and the curves
+are fitted with `drc`.
 
-**nplr** is the engine the published results were produced with. It fits a
-logistic curve to the log10 of the concentration and is kept for those results;
-the peak table is the same with both engines.
 
-Both engines report the same quantities, so the peak table keeps its columns:
+The peak table reports:
 
 * `pEC50` is the negative log10 of the concentration at the middle between the
   two asymptotes of the fitted curve. It is only reported when that

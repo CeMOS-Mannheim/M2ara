@@ -130,27 +130,17 @@ processRun <- function(spec_all, spec_idx, centroided, preprocessing, settings,
   # the fitting reports how far it is through the progress channel, so nobody has
   # to read the console of the child while it writes it
   fitProgress <- function(done, total) progress("fit", done, total)
-  if (identical(engine, "drc")) {
-    # every single spectrum is fitted, so the covariance of the fit describes the
-    # precision of a measurement instead of the one of a concentration mean
-    singleMat <- MALDIcellassay::singleSpectraMatrix(singlePeaks)
-    fits <- calculateCurveFit(
-      intmat = singleMat,
-      idx = fitIdx,
-      fitEngine = engine,
-      fitModel = if (is.null(settings$fitModel)) "prefer4PL" else settings$fitModel,
-      conc = attr(singleMat, "conc"),
-      progress = fitProgress
-    )
-  } else {
-    # nplr is kept for the published results and stays on the concentration means
-    fits <- calculateCurveFit(
-      intmat = avg$intmat,
-      idx = fitIdx,
-      fitEngine = engine,
-      progress = fitProgress
-    )
-  }
+  # every single spectrum is fitted, so the covariance of the fit describes the
+  # precision of a measurement instead of the one of a concentration mean
+  singleMat <- MALDIcellassay::singleSpectraMatrix(singlePeaks)
+  fits <- calculateCurveFit(
+    intmat = singleMat,
+    idx = fitIdx,
+    fitEngine = engine,
+    fitModel = if (is.null(settings$fitModel)) "prefer4PL" else settings$fitModel,
+    conc = attr(singleMat, "conc"),
+    progress = fitProgress
+  )
 
   progress("statistics")
   stat_df <- MALDIcellassay:::calculatePeakStatistics(

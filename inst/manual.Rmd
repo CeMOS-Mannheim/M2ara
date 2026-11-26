@@ -22,7 +22,7 @@ The following features were already part of `MALDIcellassay`:
 -   pre-processing though the `MALDIquant`-package
 -   re-calibration to a single *m/z* (single point-re-calibration)
 -   normalization to a single *m/z*
--   fitting curves to the data using the `nplr`-package
+-   fitting curves to the data using the `drc`-package
 
 **M2ara** adds the following features:
 
@@ -364,11 +364,15 @@ As processing is typically fast, this is a more efficient (time & disk-space) pr
 
 ## Save fitting parameters {#save-fitting-parameters}
 
-The curve fitting in the app is internally performed by the [nplr-package](https://github.com/fredcommo/nplr) that used the Richardson Formula for Logistic regression:
+The curve fitting in the app is performed by the
+[drc-package](https://cran.r-project.org/package=drc) with the four parameter
+log-logistic curve (`LL.4`), five parameters (`LL.5`) where four are not enough
+and the Brain-Cousens curve for a biphasic response:
 
 $$
-y=\frac{B+(T-B)}{(1+10^{scal*(xmid-x)})^s}
+y = c + \frac{d - c}{(1 + \exp(b (\log(x) - \log(e))))^f}
 $$
+
 
 The parameters used for each single *m/z* are part of the ZIP archive from **Export results (ZIP)** (`fitting_parameters.csv`).
 

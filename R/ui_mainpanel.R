@@ -47,7 +47,7 @@ appMainPanel <- function(defaults) {
                                       column(3,
                                              selectInput(inputId = "fitEngine",
                                                          label = "Engine",
-                                                         choices = c("drc", "nplr"),
+                                                         choices = c("drc"),
                                                          selected = defaults$fitEngine,
                                                          width = "100%") %>%
                                                helper(type = "markdown", content = "fitengine")

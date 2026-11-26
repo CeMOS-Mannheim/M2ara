@@ -21,7 +21,8 @@ test_that("implausible settings are reported", {
 })
 
 test_that("the fit engine is checked", {
-  expect_length(validateProcessingSettings(validSettings(fitEngine = "nplr")), 0L)
+  # nplr was removed: an old settings file says so and the app tells it
+  expect_length(validateProcessingSettings(validSettings(fitEngine = "nplr")), 1L)
   expect_length(validateProcessingSettings(validSettings(fitEngine = "drc")), 0L)
   # an old settings file has no engine at all
   expect_length(validateProcessingSettings(validSettings()), 0L)

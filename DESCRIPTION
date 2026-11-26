@@ -13,7 +13,6 @@ Imports:
     methods,
     scales,
     proxy,
-    nplr,
     htmltools,
     MALDIcellassay,
     MALDIquant,

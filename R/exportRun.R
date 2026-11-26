@@ -155,7 +155,6 @@ runInfoJson <- function(res, centroided, settings_file, manifest, dataset,
       MALDIcellassay = version_of("MALDIcellassay"),
       MALDIquant = version_of("MALDIquant"),
       # the fit engine decides what the metrics mean, so it is named here
-      nplr = version_of("nplr"),
       drc = version_of("drc")
     ),
     fit = fitInfo(res),
