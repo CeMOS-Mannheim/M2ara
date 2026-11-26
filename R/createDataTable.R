@@ -17,8 +17,7 @@ createDataTable <- function(stats, plot_ready) {
 
     data <- cbind(tibble(" " = rep("", nrow(stats))), displayStats(stats))
     DT::datatable(data, filter = "bottom", rownames = FALSE,
-                  options = mzTableOptions(data, stats, search = search,
-                                             search_cols = search_cols),
+                  options = mzTableOptions(data, stats),
                   selection = "none")
   },
   server = FALSE
