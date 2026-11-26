@@ -442,22 +442,44 @@ appServer <- function(input, output, session, defaults = NULL) {
       type = "message", duration = 5
     )
   })
-  # the search field of the peak table. It belongs to the app, not to the table
-  # widget: only that way does the text survive when the table is rendered again
-  # (after another model was fitted for a feature, for example).
+  # the search and the filter of the peak table. They belong to the app, not to
+  # the table widget: only that way does the text survive when the table is
+  # rendered again (after another model was fitted for a feature, for example).
   table_search <- shiny::debounce(reactive({
     value <- input$mzTableSearch
     if (is.null(value)) "" else value
   }), 250)
 
+  table_filter <- shiny::debounce(reactive({
+    value <- input$mzTableFilter
+    if (is.null(value)) "" else value
+  }), 400)
+
   observeEvent(input$mzTableSearchClear, {
     updateTextInput(session, "mzTableSearch", value = "")
   })
 
-  # the rows the table shows: the statistics, narrowed by the search field. Both
-  # are reactive, so the table is rendered again when either of them changes.
+  observeEvent(input$mzTableFilterClear, {
+    updateTextInput(session, "mzTableFilter", value = "")
+  })
+
+  # the rows the table shows: the statistics, narrowed by the search and the
+  # filter. Both are reactive, so the table is rendered again when either of them
+  # changes - and the text stays where the user typed it.
   tableRows <- reactive({
-    filterStats(appData$stats, table_search())
+    filterStats(appData$stats, table_search(), table_filter())
+  })
+
+  # a filter term that could not be read is said out loud; silencing it would look
+  # like a filter that does nothing
+  observeEvent(tableRows(), {
+    unknown <- attr(tableRows(), "unknownFilter")
+    if (length(unknown) > 0L) {
+      showNotification(
+        sprintf("This filter is not understood: %s", paste(unknown, collapse = ", ")),
+        type = "warning", duration = 8, id = "mzTableFilterUnknown"
+      )
+    }
   })
 
   output$mzTable <- reactable::renderReactable(
@@ -969,8 +991,8 @@ appServer <- function(input, output, session, defaults = NULL) {
     curves <- curveClusterData(appData$res)
     if (is.null(curves)) {
       showNotification(
-        paste("No usable curves - cannot run clustering.",
-              "At least 10 curves with a reasonable fit are needed."),
+        paste("No curves with a shape - cannot run clustering.",
+              "At least 10 curves that rise above their noise are needed."),
         type = "error", duration = 15)
       return()
     }
@@ -978,7 +1000,8 @@ appServer <- function(input, output, session, defaults = NULL) {
     features <- attr(curves, "features")
     if (features < 10L) {
       showNotification(
-        sprintf("Only %d usable curves - the clustering needs at least 10.", features),
+        sprintf(paste("Only %d curves rise above their noise - the clustering",
+                      "needs at least 10."), features),
         type = "error", duration = 15)
       return()
     }
@@ -992,14 +1015,15 @@ appServer <- function(input, output, session, defaults = NULL) {
       return()
     }
 
-    excluded <- c(if (attr(curves, "excludedFit") > 0L)
-                    sprintf("%d with a poor fit", attr(curves, "excludedFit")),
-                  if (attr(curves, "excludedFlat") > 0L)
-                    sprintf("%d without rise", attr(curves, "excludedFlat")))
-    if (length(excluded) > 0L) {
-      showNotification(sprintf("%d curves are left out before the clustering: %s.",
-                               features, paste(excluded, collapse = ", ")),
-                       type = "warning", duration = 10)
+    # flat curves are not part of the clustering (they cannot be normalised), but
+    # they are shown as a group of their own in the table
+    appData$clust_flat <- attr(curves, "flat")
+    if (length(appData$clust_flat) > 0L) {
+      showNotification(
+        sprintf(paste("%d curves do not rise above their noise: they are not",
+                      "clustered and appear as cluster 0 in the table."),
+                length(appData$clust_flat)),
+        type = "message", duration = 10)
     }
 
     clust_cancelled(FALSE)
@@ -1108,6 +1132,18 @@ appServer <- function(input, output, session, defaults = NULL) {
     if (appData$show_plot & !is.null(appData$clust)) {
 
       clusters <- extractLaClusters(appData$clust, k = input$num_cluster)
+      # curves that do not rise above their noise were not clustered; they are the
+      # group 0 of the result so that no feature disappears from the table
+      flat <- tryCatch(appData$clust_flat, error = function(cond) NULL)
+      if (is.null(flat)) {
+        flat <- numeric(0)
+      }
+      if (length(flat) > 0L) {
+        clusters <- bind_rows(
+          clusters,
+          tibble(mzIdx = as.numeric(flat), cluster = 0L)
+        )
+      }
       appData$stats <- appData$stats_original %>%
         left_join(clusters, by = join_by(mzIdx))
       message("Updated peak table with clustering data.\n")

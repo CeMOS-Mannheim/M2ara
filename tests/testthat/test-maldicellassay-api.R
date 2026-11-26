@@ -21,7 +21,9 @@ test_that("the MALDIcellassay internals used by M2ara are unchanged", {
     "calculateFC" = "model",
     ".getEstimates" = c("model", "target"),
     "stopIfNotIsMALDIassay" = "object",
-    "singleSpectraMatrix" = "peaks"
+    "singleSpectraMatrix" = "peaks",
+    # the noise of a fit decides whether a curve rises above it at all
+    ".getSigmaFit" = c("res", "idx")
   )
 
   for (fun in names(expected)) {
@@ -47,7 +49,8 @@ test_that("M2ara does not use MALDIcellassay internals beyond the guarded ones",
   used <- sub("MALDIcellassay:::", "", used)
   guarded <- c(".repairMetaData", ".aggregateSpectra", "calculatePeakStatistics",
                ".detectPeaks", ".preprocess", ".fitGoodness", "calculateFC",
-               ".getEstimates", "stopIfNotIsMALDIassay", "singleSpectraMatrix")
+               ".getEstimates", "stopIfNotIsMALDIassay", "singleSpectraMatrix",
+               ".getSigmaFit")
 
   expect_length(setdiff(used, guarded), 0L)
 })

@@ -100,19 +100,31 @@ mainTab <- function(defaults) {
                                    label = "Deselect all",
                                    icon = icon("square-check"),
                                    style = 'padding:2px 8px; font-size:75%'),
-                      # the search belongs to the app, so its text survives when the
-                      # table is rendered again (e.g. after fitting another model)
+                      # the search and the filter belong to the app, so their text
+                      # survives when the table is rendered again (e.g. after
+                      # fitting another model)
                       div(style = "margin-left: auto; display: flex; align-items: center; gap: 4px;",
                           tags$label("Search", `for` = "mzTableSearch",
                                      style = "margin: 0; font-weight: normal; font-size: 75%;"),
-                          div(style = "width: 200px;",
+                          div(style = "width: 150px;",
                               textInput(inputId = "mzTableSearch", label = NULL,
                                         width = "100%",
-                                        placeholder = "m/z, model, value ...")),
+                                        placeholder = "m/z, model ...")),
                           actionButton(inputId = "mzTableSearchClear", label = NULL,
                                        icon = icon("xmark"),
                                        style = 'padding:2px 6px; font-size:75%',
-                                       title = "Clear the search")
+                                       title = "Clear the search"),
+                          tags$label("Filter", `for` = "mzTableFilter",
+                                     style = "margin: 0 0 0 6px; font-weight: normal; font-size: 75%;",
+                                     title = "Conditions per column, separated by commas"),
+                          div(style = "width: 260px;",
+                              textInput(inputId = "mzTableFilter", label = NULL,
+                                        width = "100%",
+                                        placeholder = "R2 > 0.7, mz 800-1000, log2FC > 1")),
+                          actionButton(inputId = "mzTableFilterClear", label = NULL,
+                                       icon = icon("xmark"),
+                                       style = 'padding:2px 6px; font-size:75%',
+                                       title = "Clear the filter")
                       )
                )
              ),

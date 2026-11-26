@@ -3,9 +3,14 @@
 # The fitted curves are sampled and normalised here (fast, in the app), the
 # clustering itself runs in a background process (clusterAsync.R).
 
-# curves with a poor fit carry no usable shape, and curves without rise cannot be
-# normalised at all. Both are dropped before the clustering and reported.
-minClusterFitGoodness <- 0.8
+# A curve that rises no further than its own noise carries no shape. Such curves
+# are not clustered: normalising them would divide by their range and turn noise
+# into a pattern. They form a group of their own in the result instead.
+#
+# Everything else is clustered - including curves whose fit is uncertain. A poor
+# fit still has a shape, and the shapes of the uncertain ones end up in a cluster
+# of their own, which is a result and not a reason to hide them.
+flatNoiseFactor <- 2
 
 # above this the distance matrix (n^2 doubles) becomes too large for the app;
 # a MALDI dataset has a few hundred real signals, the rest is noise
@@ -17,8 +22,7 @@ curveClusterData <- function(res) {
     return(NULL)
   }
 
-  # the goodness of a fit and the shape of its curve, for both fit engines
-  goodness <- MALDIcellassay::getFitGoodness(res)
+  # the shape of every fitted curve, for both fit engines
   curves <- MALDIcellassay::getFittedCurve(res)
   if (nrow(curves) == 0L) {
     return(NULL)
@@ -28,12 +32,21 @@ curveClusterData <- function(res) {
     group_by(.data$mzIdx) %>%
     summarise(range = diff(range(.data$intensity, na.rm = TRUE)),
               .groups = "drop")
-  wgof <- goodness$wgof[match(perFeature$mzIdx, goodness$mzIdx)]
 
-  flat <- !is.na(perFeature$range) & perFeature$range < 1e-6
-  poorFit <- !is.na(wgof) & wgof < minClusterFitGoodness
+  # the noise of the fit: a curve that does not rise above it has no shape
+  sigma <- tryCatch({
+    values <- MALDIcellassay:::.getSigmaFit(res)
+    values[match(perFeature$mzIdx, seq_along(fits))]
+  }, error = function(cond) rep(NA_real_, nrow(perFeature)))
 
-  keep <- !flat & !poorFit
+  flat <- !is.finite(perFeature$range) |
+    (is.finite(sigma) & perFeature$range <= flatNoiseFactor * sigma)
+  # without a noise estimate (a curve that did not converge) the rise has to be
+  # above what the plotting resolution can tell apart
+  flat[!is.finite(sigma)] <- !is.finite(perFeature$range[!is.finite(sigma)]) |
+    perFeature$range[!is.finite(sigma)] < 1e-6
+
+  keep <- !flat
 
   if (sum(keep) < 2L) {
     return(NULL)
@@ -57,9 +70,10 @@ curveClusterData <- function(res) {
              (max(y, na.rm = TRUE) - min(y, na.rm = TRUE))) %>%
     ungroup()
 
-  attr(curves, "excludedFlat") <- sum(flat)
-  attr(curves, "excludedFit") <- sum(poorFit)
   attr(curves, "features") <- sum(keep)
+  # the flat ones are not clustered, but they belong in the result: the app shows
+  # them as a group of their own
+  attr(curves, "flat") <- as.numeric(perFeature$mzIdx[flat])
 
   curves
 }

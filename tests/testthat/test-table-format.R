@@ -138,3 +138,53 @@ test_that("the table is a reactable and knows its columns", {
   placeholder <- resultTable(stats, plot_ready = "FALSE")
   expect_s3_class(placeholder, "reactable")
 })
+
+
+test_that("a filter conditions on single columns", {
+  stats <- data.frame(
+    mz = c(306.091, 855.5, 901.2, 1200.4),
+    mzIdx = 1:4,
+    R2 = c(0.95, 0.72, 0.4, 0.99),
+    log2FC = c(-2.5, 1.4, 0.2, 3.1),
+    pEC50 = c(1.5, -0.5, NA, 2.5),
+    fit = c("4PL", "5PL", "4PL", "none"),
+    stringsAsFactors = FALSE
+  )
+
+  # a condition on one column
+  expect_equal(filterStats(stats, "", "R2 > 0.7")$mzIdx, c(1L, 2L, 4L))
+  expect_equal(filterStats(stats, "", "log2FC > 1")$mzIdx, c(2L, 4L))
+  expect_equal(filterStats(stats, "", "mz 800-1000")$mzIdx, c(2L, 3L))
+  expect_equal(filterStats(stats, "", "mz 1000:800")$mzIdx, c(2L, 3L))
+  expect_equal(filterStats(stats, "", "fit = 4PL")$mzIdx, c(1L, 3L))
+  expect_equal(filterStats(stats, "", "fit != 4PL")$mzIdx, c(2L, 4L))
+
+  # several conditions are combined
+  expect_equal(filterStats(stats, "", "fit = 4PL, R2 > 0.5")$mzIdx, 1L)
+  expect_equal(nrow(filterStats(stats, "", "fit = BC")), 0L)
+
+  # a feature without a value drops out of a numeric condition
+  expect_equal(filterStats(stats, "", "pEC50 > 0")$mzIdx, c(1L, 4L))
+
+  # search and filter work together
+  expect_equal(filterStats(stats, "306", "R2 > 0.9")$mzIdx, 1L)
+  expect_equal(nrow(filterStats(stats, "855", "R2 > 0.9")), 0L)
+})
+
+test_that("a filter that cannot be read is reported", {
+  stats <- data.frame(mz = c(306.091, 855.5), R2 = c(0.95, 0.4),
+                      stringsAsFactors = FALSE)
+
+  parsed <- parseFilter("Tiefe > 3", names(stats))
+  expect_length(parsed$conditions, 0L)
+  expect_equal(parsed$unknown, "Tiefe > 3")
+
+  filtered <- filterStats(stats, "", "Tiefe > 3")
+  expect_equal(nrow(filtered), 2L)
+  expect_equal(attr(filtered, "unknownFilter"), "Tiefe > 3")
+
+  # a readable condition next to an unreadable one still applies
+  mixed <- filterStats(stats, "", "R2 > 0.7, Tiefe > 3")
+  expect_equal(mixed$mz, 306.091)
+  expect_equal(attr(mixed, "unknownFilter"), "Tiefe > 3")
+})
