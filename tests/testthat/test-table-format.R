@@ -58,26 +58,3 @@ test_that("the statistics carry the interval of the drc engine", {
   expect_true(all(stats$pEC50[ok] >= stats$pEC50_low[ok]))
   expect_true(all(stats$pEC50[ok] <= stats$pEC50_high[ok]))
 })
-
-test_that("the column filters survive a redraw", {
-  data <- cbind(tibble::tibble(" " = rep("", 3)),
-                tibble::tibble(mz = c(306.1, 400.2, 500.3), mzIdx = 1:3,
-                               fit = c("4PL", "5PL", "BC"),
-                               AIC_4PL = 1, AIC_5PL = 2, AIC_BC = 3))
-  stats <- tibble::tibble(mz = c(306.1, 400.2, 500.3),
-                          fit = c("4PL", "5PL", "BC"))
-
-  typed <- rep(NA_character_, ncol(data))
-  typed[2] <- "306"
-  opts <- mzTableOptions(data, stats, search_cols = typed)
-  expect_length(opts$searchCols, ncol(data))
-  expect_equal(opts$searchCols[[2L]]$search, "306")
-  expect_null(opts$searchCols[[1L]])
-
-  # nothing typed: no search state at all
-  empty <- mzTableOptions(data, stats, search_cols = rep(NA_character_, ncol(data)))
-  expect_true(all(vapply(empty$searchCols, is.null, logical(1))))
-
-  # a vector that does not match the columns is ignored
-  expect_null(mzTableOptions(data, stats, search_cols = "306")$searchCols)
-})

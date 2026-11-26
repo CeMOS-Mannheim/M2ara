@@ -161,6 +161,14 @@ function m2araInit() {
     window.m2araSelected = [];
     window.m2araUpdateCheckboxes();
     m2araSendSelection();
+    // a new result starts with the full table: the search, the column filters and
+    // the page the table remembers belong to the result that is gone now
+    try {
+      if (window.jQuery && jQuery.fn && jQuery.fn.dataTable) {
+        var table = jQuery('#mzTable').DataTable();
+        if (table && table.state) { table.state.clear(); }
+      }
+    } catch (e) { /* the table may not exist yet */ }
     m2araRedrawTable();
   });
 
