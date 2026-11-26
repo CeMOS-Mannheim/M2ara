@@ -442,24 +442,27 @@ appServer <- function(input, output, session, defaults = NULL) {
       type = "message", duration = 5
     )
   })
-  # first initialization
-  output$mzTable <- createDataTable(appData$stats,
-                                    plot_ready = appData$show_plot)
-  # a handle to the table as it stands in the browser, so a change can be sent
-  # into it instead of rendering the whole table again
-  table_proxy <- DT::dataTableProxy("mzTable")
+  # the search field of the peak table. It belongs to the app, not to the table
+  # widget: only that way does the text survive when the table is rendered again
+  # (after another model was fitted for a feature, for example).
+  table_search <- shiny::debounce(reactive({
+    value <- input$mzTableSearch
+    if (is.null(value)) "" else value
+  }), 250)
 
-  # on reprocess or if data is send from PCA or clustering
-  observeEvent(appData$stats, {
-    # a single row was updated in the table that is already there: rendering the
-    # whole table would throw away the search, the filters and the page
-    if (isTRUE(appData$table_rows_only)) {
-      appData$table_rows_only <- FALSE
-      return()
-    }
-    output$mzTable <- createDataTable(appData$stats,
-                                      plot_ready = appData$show_plot)
+  observeEvent(input$mzTableSearchClear, {
+    updateTextInput(session, "mzTableSearch", value = "")
   })
+
+  # the rows the table shows: the statistics, narrowed by the search field. Both
+  # are reactive, so the table is rendered again when either of them changes.
+  tableRows <- reactive({
+    filterStats(appData$stats, table_search())
+  })
+
+  output$mzTable <- reactable::renderReactable(
+    resultTable(tableRows(), plot_ready = appData$show_plot)
+  )
 
   # the model of one feature was changed in the table: fit that feature again and
   # take its numbers into the table. Everything else in the result stays, so this
@@ -547,12 +550,9 @@ appServer <- function(input, output, session, defaults = NULL) {
         }
       }
       appData$stats_original <- stats
-      # the table in the browser is updated in place: only this row changes, the
-      # search, the filters and the page stay as they are
-      appData$table_rows_only <- TRUE
+      # the table renders itself again from the new statistics; the search field
+      # keeps its text because it is an input of the app
       appData$stats <- stats
-      DT::replaceData(table_proxy, tableData(appData$stats),
-                      resetPaging = FALSE, rownames = FALSE)
     } else {
       # the table does not know the feature (should not happen): rebuild it
       stats <- getStatistics(res) %>%

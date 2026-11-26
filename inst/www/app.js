@@ -23,7 +23,7 @@ window.m2araUpdateCheckboxes = function () {
     this.disabled = (!checked && full);
   });
 
-  jQuery('#mzTable tbody tr').each(function () {
+  jQuery('#mzTable .rt-tr-group').each(function () {
     var boxes = jQuery(this).find('input.m2ara-check');
     if (boxes.length === 0) { return; }
     var pos = sel.indexOf(parseInt(boxes.val(), 10));
@@ -50,8 +50,9 @@ function m2araSendSelection() {
 }
 
 function m2araRedrawTable() {
-  var table = jQuery('#mzTable table').DataTable();
-  if (table && table.rows) { table.rows().invalidate('data').draw(false); }
+  // the table draws itself; after a selection change only the checkbox state and
+  // the row tint have to be put back
+  if (window.m2araUpdateCheckboxes) { window.m2araUpdateCheckboxes(); }
 }
 
 function m2araClick(id) {
@@ -60,8 +61,8 @@ function m2araClick(id) {
 }
 
 function m2araFocusSearch() {
-  var box = jQuery('#mzTable .dataTables_filter input').first();
-  if (box.length === 0) { box = jQuery('#mzTable input[type=search]').first(); }
+  var box = document.getElementById('mzTableSearch');
+  if (!box) { return; }
   box.focus();
   if (box.select) { box.select(); }
 }
@@ -100,7 +101,7 @@ function m2araKeydown(e) {
   }
   if (ctrl && e.shiftKey && /^[1-4]$/.test(key)) {
     e.preventDefault();
-    var row = jQuery('#mzTable tbody tr:eq(' + (parseInt(key, 10) - 1) + ')');
+    var row = jQuery('#mzTable .rt-tr-group:eq(' + (parseInt(key, 10) - 1) + ')');
     var box = row.find('input.m2ara-check');
     if (box.length > 0 && !box.prop('disabled')) { box.trigger('click'); }
     return;
@@ -139,7 +140,7 @@ function m2araInit() {
 
   // a click on a row selects exactly that feature (the behaviour before the
   // comparison existed); the checkboxes are needed only for several features
-  jQuery(document).on('click', '#mzTable tbody tr', function (e) {
+  jQuery(document).on('click', '#mzTable .rt-tr-group', function (e) {
     // a click into a control of the row is not a click on the row: opening the
     // model dropdown must not select the feature and redraw the table, that would
     // close the dropdown again
@@ -161,17 +162,8 @@ function m2araInit() {
     window.m2araSelected = [];
     window.m2araUpdateCheckboxes();
     m2araSendSelection();
-    // a new result starts with the full table: the search, the column filters and
-    // the page the table remembers belong to the result that is gone now.
-    // DataTables lives on the <table> inside the output div, and only there - an
-    // initialisation on the div itself would raise "Non-table node".
-    try {
-      var node = document.querySelector('#mzTable table');
-      if (node && window.jQuery && jQuery.fn.dataTable &&
-          jQuery.fn.dataTable.isDataTable(node)) {
-        jQuery(node).DataTable().state.clear();
-      }
-    } catch (e) { /* the table may not exist yet */ }
+    // the table itself starts from scratch with a new result: its search text is
+    // an input of the app and is emptied by the server
     m2araRedrawTable();
   });
 

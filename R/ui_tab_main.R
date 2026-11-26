@@ -94,15 +94,30 @@ mainTab <- function(defaults) {
     fluidRow(
       column(12,
              fluidRow(
-               column(12, style = "padding: 4px 0;",
+               column(12, style = "padding: 4px 0; display: flex;
+                                   align-items: center; gap: 8px;",
                       actionButton(inputId = "clearSelection",
                                    label = "Deselect all",
                                    icon = icon("square-check"),
-                                   style = 'padding:2px 8px; font-size:75%')
+                                   style = 'padding:2px 8px; font-size:75%'),
+                      # the search belongs to the app, so its text survives when the
+                      # table is rendered again (e.g. after fitting another model)
+                      div(style = "margin-left: auto; display: flex; align-items: center; gap: 4px;",
+                          tags$label("Search", `for` = "mzTableSearch",
+                                     style = "margin: 0; font-weight: normal; font-size: 75%;"),
+                          div(style = "width: 200px;",
+                              textInput(inputId = "mzTableSearch", label = NULL,
+                                        width = "100%",
+                                        placeholder = "m/z, model, value ...")),
+                          actionButton(inputId = "mzTableSearchClear", label = NULL,
+                                       icon = icon("xmark"),
+                                       style = 'padding:2px 6px; font-size:75%',
+                                       title = "Clear the search")
+                      )
                )
              ),
              fluidRow(
-               DT::DTOutput("mzTable") %>%
+               reactable::reactableOutput("mzTable") %>%
                  withSpinner(color="#0dc5c1")
              )
       )
