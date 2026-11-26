@@ -464,7 +464,7 @@ appServer <- function(input, output, session, defaults = NULL) {
   # the model of one feature was changed in the table: fit that feature again and
   # take its numbers into the table. Everything else in the result stays, so this
   # is a fit of one curve, not a run.
-  observeEvent(input$mzTableModel, tryCatch({
+  observeEvent(input$mzTableModel, {
     change <- input$mzTableModel
     if (is.null(change) || is.null(change$mzIdx) || is.null(change$model)) {
       return()
@@ -472,7 +472,6 @@ appServer <- function(input, output, session, defaults = NULL) {
     if (is.null(appData$res)) {
       return()
     }
-    message("DEBUG model change: ", change$mzIdx, " -> ", change$model)
 
     # the model it already has? then there is nothing to fit. The browser also
     # filters that, but a redraw can report the same value again
@@ -567,9 +566,7 @@ appServer <- function(input, output, session, defaults = NULL) {
               format(stats$mz[i], nsmall = 3), change$model),
       type = "message", duration = 4
     )
-  }, error = function(cond) {
-    message("DEBUG observer error: ", conditionMessage(cond))
-  }))
+  })
 
   ### curve and peak plots ####
   # at most 4 features can be compared
