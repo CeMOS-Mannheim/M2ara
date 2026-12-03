@@ -113,11 +113,30 @@ processRun <- function(spec_all, spec_idx, centroided, preprocessing, settings,
   # a higher sensitivity for the signal detection while statistics are still
   # calculated on the single spectra
   progress("intensity")
-  singlePeaks <- extractIntensity(
-    mz = as.numeric(colnames(avg$intmat)),
-    peaks = prc$singlePeaks,
-    spec = prc$spec,
-    tol = settings$normTol
+  mz_peaks <- as.numeric(colnames(avg$intmat))
+  if (length(mz_peaks) == 0L || is.null(mz_peaks)) {
+    message("no peaks to extract: dim(intmat) = ",
+            paste(dim(avg$intmat), collapse = " x "),
+            ", classes = ", paste(class(avg$intmat), collapse = "/"))
+    stop("The intensity matrix carries no peaks, so no curve can be fitted.")
+  }
+  singlePeaks <- tryCatch(
+    extractIntensity(
+      mz = mz_peaks,
+      peaks = prc$singlePeaks,
+      spec = prc$spec,
+      tol = settings$normTol
+    ),
+    error = function(cond) {
+      message("extractIntensity failed: ", conditionMessage(cond))
+      message("  mz: ", length(mz_peaks), " | peaks: ", length(prc$singlePeaks),
+              " | spec: ", length(prc$spec))
+      calls <- sys.calls()
+      for (i in seq_along(calls)) {
+        message("  ", i, ": ", paste(deparse(calls[[i]]), collapse = " "))
+      }
+      stop(cond)
+    }
   )
 
   progress("fit")
