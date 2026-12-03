@@ -117,6 +117,9 @@ jobs:
         # a browser, which setup-chrome provides above
         env:
           NOT_CRAN: "true"
+          # R CMD check prints only the last 13 lines of a failing test run,
+          # which hides the actual error; this shows all of it
+          _R_CHECK_TESTS_NLINES_: "0"
         run: |
           R CMD build --no-build-vignettes --no-manual .
           R CMD check --no-manual --no-vignettes M2ara_*.tar.gz
