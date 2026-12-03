@@ -114,6 +114,7 @@ processRun <- function(spec_all, spec_idx, centroided, preprocessing, settings,
   # calculated on the single spectra
   progress("intensity")
   mz_peaks <- as.numeric(colnames(avg$intmat))
+  logInfo("intensity matrix with ", length(mz_peaks), " peaks")
   if (length(mz_peaks) == 0L || is.null(mz_peaks)) {
     logError("no peaks to extract: dim(intmat) = ",
              paste(dim(avg$intmat), collapse = " x "),
@@ -142,6 +143,8 @@ processRun <- function(spec_all, spec_idx, centroided, preprocessing, settings,
   featureVariance <- apply(avg$intmat, 2, var)
   fitIdx <- filterVariance(featureVariance,
                            method = settings$VarFilterMethod)
+  logInfo(length(fitIdx), " of ", length(featureVariance),
+          " features pass the variance filter")
   engine <- if (is.null(settings$fitEngine)) "drc" else settings$fitEngine
   # the fitting reports how far it is through the progress channel, so nobody has
   # to read the console of the child while it writes it
@@ -155,7 +158,11 @@ processRun <- function(spec_all, spec_idx, centroided, preprocessing, settings,
     fitEngine = engine,
     fitModel = if (is.null(settings$fitModel)) "prefer4PL" else settings$fitModel,
     conc = attr(singleMat, "conc"),
-    progress = fitProgress
+    progress = fitProgress,
+    # one DEBUG line per fitted feature and a WARN line for every feature that
+    # could not be fitted: into the log of the session instead of a console that
+    # nobody sees
+    onLog = function(level, message) logEvent(level, message)
   )
 
   progress("statistics")

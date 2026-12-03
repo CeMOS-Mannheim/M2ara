@@ -1277,9 +1277,11 @@ appServer <- function(input, output, session, defaults = NULL) {
     content = function(file) {
       path <- logFile()
       if (is.null(path) || !file.exists(path)) {
+        logError("no log file to download")
         stop("There is no log file for this session.", call. = FALSE)
       }
       if (!isTRUE(file.copy(path, file, overwrite = TRUE))) {
+        logError("the log file could not be copied: ", path)
         stop("The log file could not be copied.", call. = FALSE)
       }
     }
