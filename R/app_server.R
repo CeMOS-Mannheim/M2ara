@@ -1259,15 +1259,27 @@ appServer <- function(input, output, session, defaults = NULL) {
       settings_file <- file.path(tempdir(), "m2ara_settings_export.csv")
       utils::write.csv(appData$settings_snapshot, settings_file, row.names = FALSE)
 
-      exportRun(
-        file = file,
-        res = appData$res,
-        stats = appData$stats,
-        settings = settings_file,
-        centroided = isTRUE(appData$centroided),
-        plot_ready = appData$show_plot,
-        samples = appData$samples,
-        samples_source = appData$mapping_source
+      # a download that fails leaves only a page with the message in the
+      # browser; the call stack names the step that broke
+      tryCatch(
+        exportRun(
+          file = file,
+          res = appData$res,
+          stats = appData$stats,
+          settings = settings_file,
+          centroided = isTRUE(appData$centroided),
+          plot_ready = appData$show_plot,
+          samples = appData$samples,
+          samples_source = appData$mapping_source
+        ),
+        error = function(cond) {
+          message("export failed: ", conditionMessage(cond))
+          calls <- sys.calls()
+          for (i in seq_along(calls)) {
+            message("  ", i, ": ", paste(deparse(calls[[i]]), collapse = " "))
+          }
+          stop(cond)
+        }
       )
     }
   )
