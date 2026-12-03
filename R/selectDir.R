@@ -6,7 +6,9 @@ selectDir <- function(appData, input, output = NULL, defaults = NULL, session = 
   # have no "dir" column, and $ would warn about an unknown column)
   if (!is.null(defaults[["dir"]])) {
     appData$selected_dir <- defaults[["dir"]]
-    logInfo("folder from the settings file: ", logPath(appData$selected_dir))
+    # not appData$selected_dir: a reactive value cannot be read here, the caller
+    # is not a reactive consumer
+    logInfo("folder from the settings file: ", logPath(defaults[["dir"]]))
     setInfoState(appData, "dir_set")
   }
 
