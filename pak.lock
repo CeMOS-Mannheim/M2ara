@@ -4814,7 +4814,7 @@
     {
       "ref": "CeMOS-Mannheim/MALDIcellassay",
       "package": "MALDIcellassay",
-      "version": "0.5.0",
+      "version": "0.6.0",
       "type": "github",
       "direct": true,
       "binary": false,
@@ -4828,14 +4828,14 @@
         "RemoteUsername": "CeMOS-Mannheim",
         "RemotePkgRef": "CeMOS-Mannheim/MALDIcellassay",
         "RemoteRef": "HEAD",
-        "RemoteSha": "95db7a774849364fdf9d48c767332bfd943f7ce8",
+        "RemoteSha": "7befe1273ca6fb6829e919c6ae55abd1db7ee514",
         "GithubRepo": "MALDIcellassay",
         "GithubUsername": "CeMOS-Mannheim",
         "GithubRef": "HEAD",
-        "GithubSHA1": "95db7a774849364fdf9d48c767332bfd943f7ce8"
+        "GithubSHA1": "7befe1273ca6fb6829e919c6ae55abd1db7ee514"
       },
-      "sources": ["https://api.github.com/repos/CeMOS-Mannheim/MALDIcellassay/zipball/95db7a774849364fdf9d48c767332bfd943f7ce8"],
-      "target": "src/contrib/MALDIcellassay_0.5.0_95db7a7.tar.gz",
+      "sources": ["https://api.github.com/repos/CeMOS-Mannheim/MALDIcellassay/zipball/7befe1273ca6fb6829e919c6ae55abd1db7ee514"],
+      "target": "src/contrib/MALDIcellassay_0.6.0_7befe12.tar.gz",
       "platform": "source",
       "rversion": "*",
       "directpkg": true,

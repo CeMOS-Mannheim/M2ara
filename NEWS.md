@@ -1,3 +1,15 @@
+# M2ara 1.7.1
+
+## Metrics
+
+- A feature whose curve does not reach its asymptotes inside the measured
+  concentrations has no fold change and no curve response score: `log2FC`, `V'`
+  and `CRS` stay empty for it. The asymptotes of such a fit are an
+  extrapolation, and the score that came from them described the fit instead of
+  the measurement. `pEC50` and `R2` are reported as before.
+- The installer needs `MALDIcellassay (>= 0.6.0)`; the lock carries it.
+
+
 # M2ara 1.6.0
 
 ## Curve fit
