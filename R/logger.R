@@ -135,6 +135,18 @@ logFile <- function() {
   m2araLog$path
 }
 
+# append to the file of the session that started this process (the clustering
+# child): one file tells the whole story of the app
+logAttach <- function(path) {
+  if (is.null(path) || length(path) != 1L || is.na(path) || !nzchar(path) ||
+      !file.exists(path)) {
+    return(invisible(NULL))
+  }
+  m2araLog$path <- path
+  m2araLog$initialized <- TRUE
+  invisible(path)
+}
+
 # writing a line must never break the app: if the file cannot be written, the
 # logging stops and everything else keeps working
 logAppend <- function(lines) {
@@ -317,25 +329,44 @@ logInfo <- function(...) logEvent("INFO", ...)
 logWarn <- function(...) logEvent("WARN", ...)
 logError <- function(...) logEvent("ERROR", ...)
 
-# a failed run: the message and the calls that led to it, both at ERROR. The
-# message the user sees is sent by the caller, this is the record next to it.
-logCondition <- function(condition, stage = NULL) {
-  logEvent("ERROR", conditionMessage(condition), stage = stage)
+# the calls that led to a failure, one line per frame
+logTrace <- function(level = "ERROR") {
   calls <- sys.calls()
   for (i in seq_along(calls)) {
-    logEvent("ERROR", "  ", i, ": ", paste(deparse(calls[[i]]), collapse = " "))
+    logEvent(level, "  ", i, ": ", paste(deparse(calls[[i]]), collapse = " "))
+  }
+  invisible(NULL)
+}
+
+# a failed run: the message, optionally what failed, and the calls that led to
+# it. The message the user sees is sent by the caller, this is the record next
+# to it.
+logCondition <- function(condition, stage = NULL, prefix = NULL, trace = TRUE) {
+  logEvent("ERROR", prefix, conditionMessage(condition), stage = stage)
+  if (isTRUE(trace)) {
+    logTrace()
   }
   invisible(NULL)
 }
 
 # a value as it was when a line was written (the settings of a failed run): one
-# line per element, at DEBUG because it is long
-logDump <- function(label, value) {
-  if (!logIsEnabled("DEBUG")) {
+# line per element. DEBUG normally, because it is long; a failure writes it at
+# whatever level the log runs on, so the file always says what it ran with.
+logDump <- function(label, value, level = "DEBUG") {
+  if (!logIsEnabled(level)) {
     return(invisible(NULL))
   }
   text <- utils::capture.output(utils::str(value, list.len = 100L, vec.len = 10L))
-  logEvent("DEBUG", label, ":",
+  logEvent(level, label, ":",
            if (length(text) > 0L) paste0("\n", paste(text, collapse = "\n")))
   invisible(NULL)
+}
+
+# a path in a line: the full path only where the log is written for debugging,
+# the name alone otherwise
+logPath <- function(path) {
+  if (identical(logLevel(), "DEBUG")) {
+    return(path)
+  }
+  basename(path)
 }

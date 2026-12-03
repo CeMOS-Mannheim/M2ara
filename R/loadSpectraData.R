@@ -76,7 +76,7 @@ loadSpectraData <- function(input, appData, mapping, progress = NULL) {
                                                    pattern = "centroid spectrum"))
 
              if(centroided) {
-               message("      found centroided data. Will not check for empty spectra.")
+               logInfo("found centroided data, empty spectra are not checked")
              }
 
              # the mzML files may contain chromatograms, the parser warns for
@@ -99,7 +99,7 @@ loadSpectraData <- function(input, appData, mapping, progress = NULL) {
            })
 
     if (length(appData$skipped) > 0L) {
-      message("Skipped ", length(appData$skipped), " entry(ies) that are no ",
+      logInfo("skipped ", length(appData$skipped), " entry(ies) that are no ",
               input$fileFormat, " dataset: ",
               paste(utils::head(appData$skipped, 5), collapse = ", "),
               if (length(appData$skipped) > 5L) " ..." else "")
@@ -110,9 +110,8 @@ loadSpectraData <- function(input, appData, mapping, progress = NULL) {
     if (length(appData$excluded_files) > 0L) {
       keep <- !excludedSpectrum(spec_raw, appData$excluded_files)
       if (length(keep) == length(spec_raw) && any(!keep)) {
-        message(m2araTimeNow(), " left out ", sum(!keep), " file(s): ",
-                paste(utils::head(unique(names(spec_raw)[!keep]), 5), collapse = ", "),
-                "\n")
+        logInfo("left out ", sum(!keep), " file(s): ",
+                paste(utils::head(unique(names(spec_raw)[!keep]), 5), collapse = ", "))
         spec_raw <- spec_raw[keep]
       }
     }
@@ -134,7 +133,8 @@ loadSpectraData <- function(input, appData, mapping, progress = NULL) {
     })
 
     if(any(!unique_mz)) {
-      warning("Not all mz are unique. Did you use tims resolved data?\n")
+      # the state is what the app shows, the line is what explains it later
+      logError("not all m/z are unique - tims resolved data is not supported")
         setInfoState(appData, "loadErrorUniqueMz")
         hideM2araSpinner()
         return()
@@ -161,10 +161,10 @@ loadSpectraData <- function(input, appData, mapping, progress = NULL) {
 
       unknown <- attr(concentrations, "unknown")
       if (!is.null(unknown) && length(unknown) > 0L) {
-        message("Sample sheet lists files that are not in the folder: ",
+        logWarn("sample sheet lists files that are not in the folder: ",
                 paste(unknown, collapse = ", "))
       }
-      message("Changed spectra names using the sample sheet.\n")
+      logInfo("changed spectra names using the sample sheet")
     } else {
       concentrations <- suppressWarnings(as.numeric(files))
       if (anyNA(concentrations)) {
@@ -210,7 +210,7 @@ loadSpectraData <- function(input, appData, mapping, progress = NULL) {
 
     appData$spec_all <- spec_raw
     if(checkEmpty) {
-      message(m2araTimeNow(),  " check for empty spectra...\n")
+      logInfo("checking for empty spectra")
 
       # MAD would be faster but may fail in some circumstances...
       peaks <- detectPeaks(appData$spec_all,
@@ -221,9 +221,8 @@ loadSpectraData <- function(input, appData, mapping, progress = NULL) {
                                    ifelse(length(mz(x)) > 0, TRUE, FALSE)
                                  },
                                  FUN.VALUE = TRUE)
-      message(m2araTimeNow(), " ",
-              sum(appData$spec_idx), "/", length(appData$spec_all),
-              " spectra retained.\n")
+      logInfo(sum(appData$spec_idx), "/", length(appData$spec_all),
+              " spectra retained")
     } else {
       appData$spec_idx <- rep(TRUE, length(appData$spec_all))
     }

@@ -18,7 +18,7 @@ preprocess <- function(spectra,
   nm <- names(spectra)
 
   if(isTruthy(sqrtTransform)) {
-    message("Applying variance stabilitzation by sqrt-transform...\n")
+    logInfo("applying variance stabilization by sqrt-transform")
     spectra <- suppressWarnings(
       transformIntensity(spectra,
                          method = "sqrt"))
@@ -28,9 +28,9 @@ preprocess <- function(spectra,
 
   if(isTruthy(smooth)) {
     if(centroided) {
-      message("Skipping smoothing because spectra are centroided.\n")
+      logInfo("skipping smoothing because spectra are centroided")
     } else {
-      message("Smoothing...\n")
+      logInfo("smoothing")
       spectra <- suppressWarnings(
         smoothIntensity(spectra,
                         method = smoothMethod,
@@ -41,9 +41,9 @@ preprocess <- function(spectra,
 
   if(isTruthy(rmBaseline)) {
     if(centroided) {
-      message("Skipping baseline removal because spectra are centroided.\n")
+      logInfo("skipping baseline removal because spectra are centroided")
     } else {
-      message("Removing baseline...\n")
+      logInfo("removing baseline")
       spectra <- suppressWarnings(
         removeBaseline(spectra,
                        method = rmBlMethod)
@@ -54,10 +54,10 @@ preprocess <- function(spectra,
 
   names(spectra) <- nm
   if(centroided) {
-    message("Skipping peak detection because spectra are centroided.\n")
+    logInfo("skipping peak detection because spectra are centroided")
     peaks <- spectra
   } else {
-    message("Detecting peaks...\n")
+    logInfo("detecting peaks")
     peaks <- MALDIcellassay:::.detectPeaks(spectra,
                                            SNR = SNR,
                                            method = peakMethod,
@@ -74,14 +74,14 @@ preprocess <- function(spectra,
                                         alignTol = alignTol,
                                         allowNoMatches = TRUE)
 
-    cat("Preprocessing done.\n")
+    logInfo("preprocessing done")
     return(prc)
   },
   error = function(cond) {
     prc <- NULL
 
-    message("Preprocessing failed with the following error:\n")
-    message(conditionMessage(cond))
+    # the caller only sees that preprocessing failed, the line says why
+    logCondition(cond, prefix = "preprocessing failed: ")
     return(prc)
   })
 

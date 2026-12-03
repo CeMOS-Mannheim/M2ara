@@ -19,13 +19,19 @@ clusterCurvesAsync <- function(curves, nClusters = 10, centroidMethod = "mean",
   writeLines("queued", progress_file)
 
   job <- callr::r_bg(
-    function(data_file, progress_file, result_file, dev_path) {
+    function(data_file, progress_file, result_file, dev_path, log_file, level) {
       if (!is.null(dev_path) && nzchar(dev_path)) {
         if (!requireNamespace("pkgload", quietly = TRUE)) {
           stop("M2ara is not installed and pkgload is not available")
         }
         pkgload::load_all(dev_path, quiet = TRUE)
       }
+
+      # the child reports into the log of the session that started it, so one
+      # file tells the whole story of the app
+      options(m2ara.log_level = level)
+      utils::getFromNamespace("logAttach", "M2ara")(log_file)
+      utils::getFromNamespace("logSetStage", "M2ara")("cluster")
 
       args <- readRDS(data_file)
       run <- utils::getFromNamespace("clusterCurvesFromData", "M2ara")
@@ -47,7 +53,9 @@ clusterCurvesAsync <- function(curves, nClusters = 10, centroidMethod = "mean",
       data_file = data_file,
       progress_file = progress_file,
       result_file = result_file,
-      dev_path = processDevelopmentPath()
+      dev_path = processDevelopmentPath(),
+      log_file = logFile(),
+      level = logLevel()
     ),
     env = callr::rcmd_safe_env(),
     supervise = TRUE,

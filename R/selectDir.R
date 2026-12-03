@@ -6,7 +6,7 @@ selectDir <- function(appData, input, output = NULL, defaults = NULL, session = 
   # have no "dir" column, and $ would warn about an unknown column)
   if (!is.null(defaults[["dir"]])) {
     appData$selected_dir <- defaults[["dir"]]
-    message("Dir set from loaded default value.\n")
+    logInfo("folder from the settings file: ", logPath(appData$selected_dir))
     setInfoState(appData, "dir_set")
   }
 

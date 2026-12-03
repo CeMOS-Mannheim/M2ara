@@ -1,3 +1,9 @@
+# the app opens one log file per session; the tests write them into the session's
+# temporary directory instead of the user's cache
+if (is.null(getOption("m2ara.log_dir"))) {
+  options(m2ara.log_dir = file.path(tempdir(), "m2ara-logs"))
+}
+
 #' Obtain mzML test data
 #'
 #' The data comes from figshare and is cached next to the tests. In environments

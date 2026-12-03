@@ -37,7 +37,7 @@ setConcentrationUnit <- function(appData, input) {
   appData$conc_warning <- NA_character_
 
   if(!input$concUnits == "M") {
-    message("Changing concentrations to ", input$concUnits, ".\n")
+    logInfo("changing concentrations to ", input$concUnits)
   }
 
   unitFactor <- switch (input$concUnits,
@@ -172,11 +172,6 @@ getDirectory <- function(object) {
     stop("object must be of class 'MALDIassay'", call. = FALSE)
   }
   return(object@settings$dir)
-}
-# current time for console messages (kept local instead of using an internal of
-# MALDIcellassay)
-m2araTimeNow <- function() {
-  format(Sys.time(), "%H:%M")
 }
 # label for the sidebar while the spectra are read synchronously
 spectraLoadingLabel <- function(dir, fileFormat = "mzml") {

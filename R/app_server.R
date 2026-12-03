@@ -1,5 +1,13 @@
 # Server ####
 appServer <- function(input, output, session, defaults = NULL) {
+  # one log file per process; the app may be open in more than one tab
+  logStart()
+  session_id <- substr(session$token, 1L, 8L)
+  logInfo("browser session ", session_id, " opened")
+  session$onSessionEnded(function() {
+    logInfo("browser session ", session_id, " closed")
+  })
+
   ## variables ####
   observe_helpers(withMathJax = TRUE,
                   help_dir = system.file("helpfiles", package = "M2ara"))
@@ -84,7 +92,7 @@ appServer <- function(input, output, session, defaults = NULL) {
     appData$spec_all <- NULL
     appData$spec_idx <- NULL
     if (hadSpectra) {
-      message(m2araTimeNow(), " concentrations changed; spectra will be read again\n")
+      logInfo("concentrations changed; the spectra will be read again")
     }
 
     # the spectra have to be read again when they were already loaded
@@ -237,7 +245,7 @@ appServer <- function(input, output, session, defaults = NULL) {
         # the effective concentration sheet belongs to the result
         appData$samples <- cached$samples
         appData$mapping_source <- cached$mapping_source
-        message(m2araTimeNow(), " results loaded from cache\n")
+        logInfo("results loaded from the cache", stage = "cache")
         showNotification("Results loaded from the cache.", duration = 5, type = "message")
         appData <- storeResults(appData, res = cached$res, input,
                                 stats = getStatistics(cached$res))
@@ -273,13 +281,18 @@ appServer <- function(input, output, session, defaults = NULL) {
       if (refit) {
         showNotification("Fitting the curves again with the new settings ...",
                          duration = 5, type = "message")
-        message(m2araTimeNow(), " refit only, the spectra stay as they are\n")
       } else {
         showNotification("Processing started. Please wait.",
                          duration = 5,
                          type = "message")
-        message(m2araTimeNow(), " start processing...\n")
       }
+
+      # every line of this run carries its id and its stage
+      logSetRun(newRunId())
+      logSetStage(if (refit) "fit" else "queued")
+      logInfo(if (refit) "refit only, the spectra stay as they are"
+              else "start processing",
+              ": ", logPath(appData$selected_dir))
 
       # the run happens in this process. The bar is fed by a custom message: it
       # goes over the websocket immediately, while a rendered output would only be
@@ -313,11 +326,10 @@ appServer <- function(input, output, session, defaults = NULL) {
         },
         error = function(e) {
           # a failing run is reported in the app; the log is what explains it
-          message("the run failed: ", conditionMessage(e))
-          calls <- sys.calls()
-          for (i in seq_along(calls)) {
-            message("  ", i, ": ", paste(deparse(calls[[i]]), collapse = " "))
-          }
+          logCondition(e, prefix = "the run failed: ")
+          # what it ran with, so the file alone is enough to reproduce it
+          logDump("settings", settings, level = "INFO")
+          logDump("preprocessing", appData$preprocessing, level = "INFO")
           out <<- list(ok = FALSE, error = "fitErrorOther",
                        problem = conditionMessage(e))
         },
@@ -325,6 +337,10 @@ appServer <- function(input, output, session, defaults = NULL) {
           session$sendCustomMessage("m2ara_progress", list(done = TRUE))
           hideM2araSpinner()
           loading(FALSE)
+          # the run is over: what follows (export, PCA, clustering) is a
+          # different action and must not carry its id
+          logSetRun(NULL)
+          logSetStage(NULL)
         }
       )
 
@@ -363,7 +379,7 @@ appServer <- function(input, output, session, defaults = NULL) {
       if (!is.null(out$summary$concWarning) && !is.na(out$summary$concWarning) &&
           nzchar(out$summary$concWarning)) {
         showNotification(out$summary$concWarning, type = "warning", duration = 20)
-        message(m2araTimeNow(), " concentration warning: ", out$summary$concWarning, "\n")
+        logWarn("concentration range: ", out$summary$concWarning)
       }
 
       # the normalization m/z has to be inside the measured range
@@ -396,7 +412,7 @@ appServer <- function(input, output, session, defaults = NULL) {
       session$sendCustomMessage("m2ara_reset_selection", list())
       applyPendingSelection()
       updateActionButton(inputId = "process", label = "Re-process")
-      message(m2araTimeNow(), if (refit) " refit done\n" else " processing done\n")
+      logInfo(if (refit) "refit done" else "processing done", stage = "done")
       showNotification("Processing finished.", type = "message", duration = 3)
     }
   })
@@ -608,6 +624,8 @@ appServer <- function(input, output, session, defaults = NULL) {
       MALDIcellassay::setFeatureModel(appData$res, as.integer(change$mzIdx),
                                       change$model),
       error = function(cond) {
+        # the user sees that the model failed, the line says what the fit said
+        logError("could not fit the feature: ", conditionMessage(cond))
         showNotification(paste("Could not fit this feature:",
                                conditionMessage(cond)),
                          type = "error", duration = 10)
@@ -929,6 +947,7 @@ appServer <- function(input, output, session, defaults = NULL) {
     })
 
     if (inherits(pca, "error")) {
+      logError("PCA failed: ", conditionMessage(pca))
       showNotification(paste("PCA failed:", conditionMessage(pca)),
                        type = "error", duration = 10)
       return()
@@ -1227,7 +1246,7 @@ appServer <- function(input, output, session, defaults = NULL) {
       clusters <- clustersWithFlat(clusters, flat)
       appData$stats <- appData$stats_original %>%
         left_join(clusters, by = join_by(mzIdx))
-      message("Updated peak table with clustering data.\n")
+      logDebug("peak table updated with the clustering data")
     }
   })
 

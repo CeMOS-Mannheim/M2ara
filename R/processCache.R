@@ -172,7 +172,7 @@ processCachePut <- function(key, value, dir) {
       file.rename(tmp, path)
     },
     error = function(e) {
-      message("could not write the result cache: ", conditionMessage(e))
+      logWarn("could not write the result cache: ", conditionMessage(e))
       FALSE
     }
   )

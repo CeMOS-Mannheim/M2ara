@@ -90,8 +90,8 @@ generatePCA <- function(res, num_PC, alpha = 1e-2, beta = 1e-3,
   active[maxAbs < 1e-8] <- 0L
 
   if (verbose) {
-    cat("Active features per component:",
-        paste(pcNames, active, sep = ": ", collapse = ", "), "\n")
+    logDebug("active features per component: ",
+             paste(pcNames, active, sep = ": ", collapse = ", "))
   }
 
   list(scores = scores,

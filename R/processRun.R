@@ -115,9 +115,9 @@ processRun <- function(spec_all, spec_idx, centroided, preprocessing, settings,
   progress("intensity")
   mz_peaks <- as.numeric(colnames(avg$intmat))
   if (length(mz_peaks) == 0L || is.null(mz_peaks)) {
-    message("no peaks to extract: dim(intmat) = ",
-            paste(dim(avg$intmat), collapse = " x "),
-            ", classes = ", paste(class(avg$intmat), collapse = "/"))
+    logError("no peaks to extract: dim(intmat) = ",
+             paste(dim(avg$intmat), collapse = " x "),
+             ", classes = ", paste(class(avg$intmat), collapse = "/"))
     stop("The intensity matrix carries no peaks, so no curve can be fitted.")
   }
   singlePeaks <- tryCatch(
@@ -128,13 +128,10 @@ processRun <- function(spec_all, spec_idx, centroided, preprocessing, settings,
       tol = settings$normTol
     ),
     error = function(cond) {
-      message("extractIntensity failed: ", conditionMessage(cond))
-      message("  mz: ", length(mz_peaks), " | peaks: ", length(prc$singlePeaks),
-              " | spec: ", length(prc$spec))
-      calls <- sys.calls()
-      for (i in seq_along(calls)) {
-        message("  ", i, ": ", paste(deparse(calls[[i]]), collapse = " "))
-      }
+      logError("extractIntensity failed: ", conditionMessage(cond),
+               " (mz: ", length(mz_peaks), ", peaks: ", length(prc$singlePeaks),
+               ", spec: ", length(prc$spec), ")")
+      logTrace()
       stop(cond)
     }
   )

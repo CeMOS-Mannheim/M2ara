@@ -55,8 +55,9 @@ saveSettings <- function(input, filename = "settings.csv", info_state = NULL,
 
   tryCatch({
     utils::write.csv(settings, file = filename, row.names = FALSE)
-    message("Inputs written to ", file.path(getwd(), filename))
+    logInfo("settings written to ", filename)
   }, error = function(e) {
+    logWarn("could not save the settings: ", conditionMessage(e))
     warning("Failed to save settings: ", conditionMessage(e))
   })
 
