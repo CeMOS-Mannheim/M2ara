@@ -12,7 +12,7 @@ loadSpectraData <- function(input, appData, mapping, progress = NULL) {
       auto <- findSampleSheet(appData$selected_dir)
       mapping <- auto$mapping
       if (!is.null(auto$error)) {
-        warning("Ignoring ", auto$file, " in the data folder: ", auto$error, "\n")
+        logWarn("ignoring ", auto$file, " in the data folder: ", auto$error)
       }
     }
 
@@ -26,8 +26,9 @@ loadSpectraData <- function(input, appData, mapping, progress = NULL) {
           "These names are not numeric concentrations: ",
           paste(badNames, collapse = ", "),
           ". Load a sample sheet, or use \"Set concentrations ...\".")
-        warning("Found folder names that could not be converted to numeric and no mapping file found.
-                All folders/spectra need to have concentrations as names or mapping file with conc. needed.\n")
+        # the info panel tells the user, the line explains it later
+        logError("no numeric concentrations in the folder: ",
+                 paste(badNames, collapse = ", "))
         setInfoState(appData, "loadErrorNum")
         hideM2araSpinner()
         return()
@@ -35,10 +36,10 @@ loadSpectraData <- function(input, appData, mapping, progress = NULL) {
     }
 
     if (!checkSpecNamesFormat(appData$selected_dir, input$fileFormat)) {
-      warning("Could not find data with '", input$fileFormat, "' file format.\n")
       appData$load_problem <- paste0(
         "Wrong file format: the folder holds no '", input$fileFormat,
         "' data. Check the format or pick another folder.")
+      logError("no ", input$fileFormat, " data in the folder")
       setInfoState(appData, "loadErrorFormat")
       hideM2araSpinner()
       return()
@@ -154,6 +155,7 @@ loadSpectraData <- function(input, appData, mapping, progress = NULL) {
       problem <- attr(concentrations, "problem")
       if (is.null(concentrations) || !is.null(problem)) {
         appData$load_problem <- problem
+        logError("the sample sheet does not fit the folder: ", problem)
         setInfoState(appData, "loadErrorMapping")
         hideM2araSpinner()
         return()
@@ -172,6 +174,8 @@ loadSpectraData <- function(input, appData, mapping, progress = NULL) {
           "These names are not numeric concentrations: ",
           paste(unique(files[is.na(concentrations)]), collapse = ", "),
           ". Provide a sample sheet with file names and concentrations.")
+        logError("these names are not numeric concentrations: ",
+                 paste(unique(files[is.na(concentrations)]), collapse = ", "))
         setInfoState(appData, "loadErrorNum")
         hideM2araSpinner()
         return()
