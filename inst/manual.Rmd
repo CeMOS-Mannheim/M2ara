@@ -64,6 +64,7 @@ For the curve fitting to work all spectra must have an associated concentration.
 - [Cluster tab](#cluster-tab)
 - [Settings tab](#settings-tab)
 - [Export of the results](#export-of-the-results)
+- [The log](#the-log)
 - [Save fitting parameters](#save-fitting-parameters)
 
 ## Sample sheet {#sample-sheet}
@@ -360,7 +361,23 @@ As processing is typically fast, this is a more efficient (time & disk-space) pr
 - `fitting_parameters.csv` and `intensity_matrix.csv`,
 - `settings.csv` - the settings used for this run,
 - `run_info.json` - versions, session information and checksums,
-- `README.md` - description of the archive.
+- `README.md` - description of the archive,
+- `run.log` - what M2ara reported while it ran.
+
+## The log {#the-log}
+
+M2ara writes one log file per start. It records which settings were loaded, what
+a run did and why a run stopped - it contains no measurement data, only what the
+app did. **Download log** in the Settings tab hands the file of the current
+session over; the line below the button names the folder it is kept in. The last
+ten sessions stay there, older ones are removed at the next start.
+
+For a report it is usually enough to attach the file. If a run failed, the file
+carries the message, the call stack and the settings that were used.
+
+The console shows everything from `INFO` upwards. A line for every fitted
+feature - and for every feature that could not be fitted - is written when M2ara
+is started with the environment variable `M2ARA_LOG_LEVEL` set to `DEBUG`.
 
 ## Save fitting parameters {#save-fitting-parameters}
 
