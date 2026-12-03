@@ -27,6 +27,10 @@ settingsDataFrame <- function(input, selected_dir = NULL) {
     handlePreprocSettings(input$preproc_settings,
                           "monoisotopicFilter")
 
+  # the engine is no longer a choice: drc is the only one. It stays in the file
+  # so that an export names what the curves were fitted with
+  fil_inputList$fitEngine <- "drc"
+
   # add dir value
   if (!is.null(input$dir)) {
     dir_path <- as.character(parseDirPath(getVolumes(), input$dir))

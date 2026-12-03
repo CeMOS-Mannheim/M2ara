@@ -44,14 +44,6 @@ appMainPanel <- function(defaults) {
                                 div(class = "m2ara-group", style = "margin-bottom: 10px;",
                                     div(class = "m2ara-group-title", "Curve fitting"),
                                     fluidRow(
-                                      column(3,
-                                             selectInput(inputId = "fitEngine",
-                                                         label = "Engine",
-                                                         choices = c("drc"),
-                                                         selected = defaults$fitEngine,
-                                                         width = "100%") %>%
-                                               helper(type = "markdown", content = "fitengine")
-                                      ),
                                       column(4,
                                              selectInput(inputId = "fitModel",
                                                          label = "Model",

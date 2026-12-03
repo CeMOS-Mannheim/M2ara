@@ -234,3 +234,14 @@ test_that("a concentration range far below any assay is reported", {
   })
   expect_true(is.na(fine))
 })
+
+
+test_that("the engine is drc, also without a field in the settings", {
+  # there is no choice any more, so the app does not ask - an old settings file
+  # or a call without the field still ends up with drc
+  expect_equal(fitEngineOf(list()), "drc")
+  expect_equal(fitEngineOf(list(fitEngine = NULL)), "drc")
+  expect_equal(fitEngineOf(list(fitEngine = "drc")), "drc")
+  # an old file may still say nplr; the run uses drc
+  expect_equal(fitEngineOf(list(fitEngine = "nplr")), "nplr")
+})
