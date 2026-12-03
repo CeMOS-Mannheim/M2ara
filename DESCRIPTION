@@ -14,7 +14,7 @@ Imports:
     scales,
     proxy,
     htmltools,
-    MALDIcellassay,
+    MALDIcellassay (>= 0.5.0),
     MALDIquant,
     ggplot2,
     dplyr,
