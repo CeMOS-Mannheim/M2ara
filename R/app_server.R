@@ -312,6 +312,12 @@ appServer <- function(input, output, session, defaults = NULL) {
           }
         },
         error = function(e) {
+          # a failing run is reported in the app; the log is what explains it
+          message("the run failed: ", conditionMessage(e))
+          calls <- sys.calls()
+          for (i in seq_along(calls)) {
+            message("  ", i, ": ", paste(deparse(calls[[i]]), collapse = " "))
+          }
           out <<- list(ok = FALSE, error = "fitErrorOther",
                        problem = conditionMessage(e))
         },
