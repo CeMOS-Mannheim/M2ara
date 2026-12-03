@@ -62,7 +62,11 @@ test_that("mzML workflow: load spectra, process, export a complete archive", {
   # the job is finished, so the app is idle again
   app$wait_for_idle(timeout = 60000)
 
-  zip_path <- app$get_download("exportRun")
+  # a failing download hides the reason in the server process: show its log
+  zip_path <- tryCatch(app$get_download("exportRun"), error = function(cond) {
+    print(utils::tail(app$get_logs(), 60))
+    stop(cond)
+  })
   expect_true(file.exists(zip_path),
               info = "Downloaded archive should exist on disk")
 

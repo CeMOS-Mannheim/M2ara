@@ -143,7 +143,7 @@ processRun <- function(spec_all, spec_idx, centroided, preprocessing, settings,
   )
 
   progress("statistics")
-  stat_df <- MALDIcellassay:::calculatePeakStatistics(
+  stat_df <- MALDIcellassay::calculatePeakStatistics(
     curveFits = fits,
     singlePeaks = singlePeaks,
     spec = prc$spec

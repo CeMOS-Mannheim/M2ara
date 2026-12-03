@@ -19,7 +19,7 @@
 #' A `MALDIassay` with new fits and statistics, for the same data.
 #' @noRd
 refitAssay <- function(res, settings) {
-  MALDIcellassay:::stopIfNotIsMALDIassay(res)
+  MALDIcellassay::stopIfNotIsMALDIassay(res)
 
   # the matrix the pipeline fits: every single spectrum at the m/z of the
   # averaged spectra, which is more m/z than the result reports - the variance
