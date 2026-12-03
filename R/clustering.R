@@ -3,9 +3,14 @@
 # The fitted curves are sampled and normalised here (fast, in the app), the
 # clustering itself runs in a background process (clusterAsync.R).
 
-# curves with a poor fit carry no usable shape, and curves without rise cannot be
-# normalised at all. Both are dropped before the clustering and reported.
-minClusterFitGoodness <- 0.8
+# A curve that rises no further than its own noise carries no shape. Such curves
+# are not clustered: normalising them would divide by their range and turn noise
+# into a pattern. They form a group of their own in the result instead.
+#
+# Everything else is clustered - including curves whose fit is uncertain. A poor
+# fit still has a shape, and the shapes of the uncertain ones end up in a cluster
+# of their own, which is a result and not a reason to hide them.
+flatNoiseFactor <- 2
 
 # above this the distance matrix (n^2 doubles) becomes too large for the app;
 # a MALDI dataset has a few hundred real signals, the rest is noise
@@ -17,33 +22,46 @@ curveClusterData <- function(res) {
     return(NULL)
   }
 
-  goodness <- vapply(fits, function(f) {
-    g <- tryCatch(nplr::getGoodness(f$model), error = function(e) NULL)
-    if (is.null(g) || is.null(g[["wgof"]])) NA_real_ else as.numeric(g[["wgof"]])
-  }, numeric(1))
+  # the shape of every fitted curve, for both fit engines
+  curves <- MALDIcellassay::getFittedCurve(res)
+  if (nrow(curves) == 0L) {
+    return(NULL)
+  }
 
-  ycurves <- lapply(fits, function(f) nplr::getYcurve(f$model))
-  flat <- vapply(ycurves, function(y) diff(range(y, na.rm = TRUE)) < 1e-6, logical(1))
-  poorFit <- !is.na(goodness) & goodness < minClusterFitGoodness
+  perFeature <- curves %>%
+    group_by(.data$mzIdx) %>%
+    summarise(range = diff(range(.data$intensity, na.rm = TRUE)),
+              .groups = "drop")
 
-  keep <- !flat & !poorFit
+  # the noise of the fit: a curve that does not rise above it has no shape
+  sigma <- tryCatch({
+    values <- MALDIcellassay:::.getSigmaFit(res)
+    values[match(perFeature$mzIdx, seq_along(fits))]
+  }, error = function(cond) rep(NA_real_, nrow(perFeature)))
+
+  flat <- !is.finite(perFeature$range) |
+    (is.finite(sigma) & perFeature$range <= flatNoiseFactor * sigma)
+  # without a noise estimate (a curve that did not converge) the rise has to be
+  # above what the plotting resolution can tell apart
+  flat[!is.finite(sigma)] <- !is.finite(perFeature$range[!is.finite(sigma)]) |
+    perFeature$range[!is.finite(sigma)] < 1e-6
+
+  keep <- !flat
 
   if (sum(keep) < 2L) {
     return(NULL)
   }
 
   # subsample smooth fitted curve values (200 pts) to ~50 pts
-  l <- lapply(which(keep), function(i) {
-    y <- ycurves[[i]]
-    x <- nplr::getXcurve(fits[[i]]$model)
-
+  l <- lapply(which(keep), function(k) {
+    i <- perFeature$mzIdx[k]
+    d <- curves[curves$mzIdx == i, ]
     # every 4th point gives ~50 pts for a smooth sigmoid
-    sel <- seq(1, length(y), by = 4)
-
-    tibble(y = y[sel], x = x[sel])
+    sel <- seq(1, nrow(d), by = 4)
+    tibble(y = d$intensity[sel], x = d$conc[sel])
   })
 
-  names(l) <- which(keep)
+  names(l) <- perFeature$mzIdx[keep]
 
   curves <- l %>%
     bind_rows(.id = "mzIdx") %>%
@@ -52,9 +70,10 @@ curveClusterData <- function(res) {
              (max(y, na.rm = TRUE) - min(y, na.rm = TRUE))) %>%
     ungroup()
 
-  attr(curves, "excludedFlat") <- sum(flat)
-  attr(curves, "excludedFit") <- sum(poorFit)
   attr(curves, "features") <- sum(keep)
+  # the flat ones are not clustered, but they belong in the result: the app shows
+  # them as a group of their own
+  attr(curves, "flat") <- as.numeric(perFeature$mzIdx[flat])
 
   curves
 }
@@ -145,6 +164,23 @@ extractLaClusters <- function(models, k = 2) {
   df <- tibble(mzIdx = as.numeric(latrend::ids(model)),
                cluster = latrend::trajectoryAssignments(model))
   return(df)
+}
+
+# The cluster of every feature, including the ones that were not clustered.
+#
+# latrend returns the assignments as a factor; the flat curves are added as the
+# label "0", so the column is text for all rows and nothing of it disappears from
+# the table.
+clustersWithFlat <- function(clusters, flat) {
+  clusters$cluster <- as.character(clusters$cluster)
+  if (length(flat) == 0L) {
+    return(clusters)
+  }
+
+  bind_rows(
+    clusters,
+    tibble(mzIdx = as.numeric(flat), cluster = rep("0", length(flat)))
+  )
 }
 
 # Fitted curves per cluster, the way latrend plots them (one facet per cluster).

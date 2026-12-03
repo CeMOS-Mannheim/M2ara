@@ -31,8 +31,30 @@ processingSettings <- function(input) {
     binTol = input$binTol,
     VarFilterMethod = input$VarFilterMethod,
     # the unit rescales the concentrations, so it changes the fitted values
-    concUnits = input$concUnits
+    concUnits = input$concUnits,
+    # the engine of the dose-response curves, see MALDIcellassay::fitCurve()
+    fitEngine = fitEngineOf(input),
+    # how the curve family is chosen: 4PL whenever it fits, or the best by AIC
+    fitModel = fitModelOf(input)
   )
+}
+
+# the model choice of a run; settings without the field use the 4PL
+fitModelOf <- function(input) {
+  model <- input$fitModel
+  if (is.null(model) || length(model) == 0L || is.na(model) || !nzchar(model)) {
+    return("prefer4PL")
+  }
+  as.character(model[[1L]])
+}
+
+# the engine of a run; settings without the field (old files, tests) use the default
+fitEngineOf <- function(input) {
+  engine <- input$fitEngine
+  if (is.null(engine) || length(engine) == 0L || is.na(engine) || !nzchar(engine)) {
+    return("drc")
+  }
+  as.character(engine[[1L]])
 }
 
 # @param spec_all      loaded spectra, names are the concentrations
@@ -46,6 +68,8 @@ processingSettings <- function(input) {
 #         list(ok = FALSE, error = "recal"|"norm"|"other")
 processRun <- function(spec_all, spec_idx, centroided, preprocessing, settings,
                        dir = NULL, progress = function(step) NULL) {
+  # the caller may want only the stage, or the counter as well
+  progress <- adaptProgress(progress)
   progress("start")
 
   spec_all <- MALDIcellassay:::.repairMetaData(spec_all)
@@ -89,26 +113,61 @@ processRun <- function(spec_all, spec_idx, centroided, preprocessing, settings,
   # a higher sensitivity for the signal detection while statistics are still
   # calculated on the single spectra
   progress("intensity")
-  singlePeaks <- extractIntensity(
-    mz = as.numeric(colnames(avg$intmat)),
-    peaks = prc$singlePeaks,
-    spec = prc$spec,
-    tol = settings$normTol
+  mz_peaks <- as.numeric(colnames(avg$intmat))
+  if (length(mz_peaks) == 0L || is.null(mz_peaks)) {
+    message("no peaks to extract: dim(intmat) = ",
+            paste(dim(avg$intmat), collapse = " x "),
+            ", classes = ", paste(class(avg$intmat), collapse = "/"))
+    stop("The intensity matrix carries no peaks, so no curve can be fitted.")
+  }
+  singlePeaks <- tryCatch(
+    extractIntensity(
+      mz = mz_peaks,
+      peaks = prc$singlePeaks,
+      spec = prc$spec,
+      tol = settings$normTol
+    ),
+    error = function(cond) {
+      message("extractIntensity failed: ", conditionMessage(cond))
+      message("  mz: ", length(mz_peaks), " | peaks: ", length(prc$singlePeaks),
+              " | spec: ", length(prc$spec))
+      calls <- sys.calls()
+      for (i in seq_along(calls)) {
+        message("  ", i, ": ", paste(deparse(calls[[i]]), collapse = " "))
+      }
+      stop(cond)
+    }
   )
 
   progress("fit")
+  # the variance per feature decides which curves are fitted; keeping it allows a
+  # refit with another engine or model without reading the spectra again
+  featureVariance <- apply(avg$intmat, 2, var)
+  fitIdx <- filterVariance(featureVariance,
+                           method = settings$VarFilterMethod)
+  engine <- if (is.null(settings$fitEngine)) "drc" else settings$fitEngine
+  # the fitting reports how far it is through the progress channel, so nobody has
+  # to read the console of the child while it writes it
+  fitProgress <- function(done, total) progress("fit", done, total)
+  # every single spectrum is fitted, so the covariance of the fit describes the
+  # precision of a measurement instead of the one of a concentration mean
+  singleMat <- MALDIcellassay::singleSpectraMatrix(singlePeaks)
   fits <- calculateCurveFit(
-    intmat = avg$intmat,
-    idx = filterVariance(apply(avg$intmat, 2, var),
-                         method = settings$VarFilterMethod)
+    intmat = singleMat,
+    idx = fitIdx,
+    fitEngine = engine,
+    fitModel = if (is.null(settings$fitModel)) "prefer4PL" else settings$fitModel,
+    conc = attr(singleMat, "conc"),
+    progress = fitProgress
   )
 
   progress("statistics")
-  stat_df <- MALDIcellassay:::calculatePeakStatistics(
+  stat_df <- MALDIcellassay::calculatePeakStatistics(
     curveFits = fits,
     singlePeaks = singlePeaks,
     spec = prc$spec
   )
+  progress("statistics_done")
 
   res <- new(
     "MALDIassay",
@@ -132,6 +191,8 @@ processRun <- function(spec_all, spec_idx, centroided, preprocessing, settings,
       normMeth = settings$normMeth,
       binTol = settings$binTol * 1e-6,
       SinglePointRecal = settings$SinglePointRecal,
+      fitEngine = if (is.null(settings$fitEngine)) "drc" else settings$fitEngine,
+      featureVariance = featureVariance,
       dir = dir
     )
   )

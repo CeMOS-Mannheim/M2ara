@@ -34,8 +34,14 @@ getStatistics <- function(res) {
   v <- calculateVPrime(res)
   z <- calculateZPrime(res, nConc = 2)
 
+  # the peak statistics are the expensive part of this function and the interval
+  # and the lack-of-fit test need them as well - build them once
+  peakStatistics <- suppressWarnings(
+    MALDIcellassay::getPeakStatistics(res, summarise = FALSE)
+  )
+
   suppressWarnings(
-    stats <-   getPeakStatistics(res, summarise = FALSE) %>%
+    stats <-   peakStatistics %>%
       mutate(mz = as.numeric(mz)) %>%
       group_by(mz, mzIdx) %>%
       summarise(
@@ -57,5 +63,53 @@ getStatistics <- function(res) {
       mutate(CRS = if_else(CRS < 0, 0, CRS))
   )
 
+  # the interval of the effect concentration belongs next to it; only the engine
+  # that reports a covariance has one
+  if (identical(MALDIcellassay::getFitEngine(res), "drc")) {
+    ci <- tryCatch(MALDIcellassay::getConfidenceIntervals(res),
+                   error = function(e) NULL)
+    if (!is.null(ci) && any(is.finite(ci$pEC50_low))) {
+      stats <- stats %>%
+        left_join(ci[, c("mzIdx", "pEC50_low", "pEC50_high")], by = "mzIdx") %>%
+        relocate(.data$pEC50_low, .data$pEC50_high, .after = .data$pEC50)
+    }
+  }
+
+  # how much of what the model misses is systematic error? the p value of the
+  # test is not the answer: with 16 spectra per concentration it rejects almost
+  # every curve, however small the deviation
+  lackOfFit <- tryCatch(MALDIcellassay::getLackOfFit(res),
+                        error = function(e) NULL)
+  if (!is.null(lackOfFit) && "systematic_error" %in% names(lackOfFit) &&
+      any(is.finite(lackOfFit$systematic_error))) {
+    # a share like R2, so both are on the same scale, and right behind it: 93 %
+    # explained and 1.6 % systematic error belong side by side
+    stats <- stats %>%
+      left_join(lackOfFit[, c("mzIdx", "systematic_error")], by = "mzIdx") %>%
+      relocate(.data$systematic_error, .after = .data$R2)
+  }
+
+  # which model describes the feature: 4PL, the 5PL fallback, or no curve at all.
+  # The AIC shown is the one of the model that is fitted for the feature, so the
+  # number belongs to the curve in the plot and changes with the model the user
+  # picks for it.
+  fitModel <- tryCatch(MALDIcellassay::getFitModel(res), error = function(e) NULL)
+  if (!is.null(fitModel) && nrow(fitModel) > 0L) {
+    # the AIC of every family that was fitted for the feature: the table offers
+    # them, so the user sees which one would win and how close they are
+    aic <- tryCatch(MALDIcellassay::getCandidateAic(res), error = function(e) NULL)
+
+    stats <- stats %>%
+      left_join(fitModel[, c("mzIdx", "model")] %>%
+                  rename(fit = "model"), by = "mzIdx")
+    if (!is.null(aic) && nrow(aic) > 0L) {
+      stats <- stats %>%
+        left_join(aic[, c("mzIdx", "AIC_4PL", "AIC_5PL", "AIC_BC")], by = "mzIdx") %>%
+        relocate(.data$AIC_4PL, .data$AIC_5PL, .data$AIC_BC, .after = .data$fit)
+    }
+  }
+
   return(stats)
 }
+
+

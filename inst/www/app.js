@@ -23,7 +23,7 @@ window.m2araUpdateCheckboxes = function () {
     this.disabled = (!checked && full);
   });
 
-  jQuery('#mzTable tbody tr').each(function () {
+  jQuery('#mzTable .rt-tr-group').each(function () {
     var boxes = jQuery(this).find('input.m2ara-check');
     if (boxes.length === 0) { return; }
     var pos = sel.indexOf(parseInt(boxes.val(), 10));
@@ -50,8 +50,9 @@ function m2araSendSelection() {
 }
 
 function m2araRedrawTable() {
-  var table = jQuery('#mzTable table').DataTable();
-  if (table && table.rows) { table.rows().invalidate('data').draw(false); }
+  // the table draws itself; after a selection change only the checkbox state and
+  // the row tint have to be put back
+  if (window.m2araUpdateCheckboxes) { window.m2araUpdateCheckboxes(); }
 }
 
 function m2araClick(id) {
@@ -60,8 +61,8 @@ function m2araClick(id) {
 }
 
 function m2araFocusSearch() {
-  var box = jQuery('#mzTable .dataTables_filter input').first();
-  if (box.length === 0) { box = jQuery('#mzTable input[type=search]').first(); }
+  var box = document.getElementById('mzTableSearch');
+  if (!box) { return; }
   box.focus();
   if (box.select) { box.select(); }
 }
@@ -100,7 +101,7 @@ function m2araKeydown(e) {
   }
   if (ctrl && e.shiftKey && /^[1-4]$/.test(key)) {
     e.preventDefault();
-    var row = jQuery('#mzTable tbody tr:eq(' + (parseInt(key, 10) - 1) + ')');
+    var row = jQuery('#mzTable .rt-tr-group:eq(' + (parseInt(key, 10) - 1) + ')');
     var box = row.find('input.m2ara-check');
     if (box.length > 0 && !box.prop('disabled')) { box.trigger('click'); }
     return;
@@ -139,8 +140,11 @@ function m2araInit() {
 
   // a click on a row selects exactly that feature (the behaviour before the
   // comparison existed); the checkboxes are needed only for several features
-  jQuery(document).on('click', '#mzTable tbody tr', function (e) {
-    if (jQuery(e.target).is('input')) { return; }
+  jQuery(document).on('click', '#mzTable .rt-tr-group', function (e) {
+    // a click into a control of the row is not a click on the row: opening the
+    // model dropdown must not select the feature and redraw the table, that would
+    // close the dropdown again
+    if (jQuery(e.target).closest('input, select, option, a, button').length) { return; }
     var sel = window.m2araSelected || [];
     if (sel.length > 1) { return; }  // keep an explicit comparison
 
@@ -158,6 +162,8 @@ function m2araInit() {
     window.m2araSelected = [];
     window.m2araUpdateCheckboxes();
     m2araSendSelection();
+    // the table itself starts from scratch with a new result: its search text is
+    // an input of the app and is emptied by the server
     m2araRedrawTable();
   });
 
@@ -223,3 +229,41 @@ function m2araInit() {
 }
 
 m2araInit();
+
+// Progress of a running process ------------------------------------------------
+//
+// The bar is fed by a custom message from the server, not by an output: a run
+// blocks the server, and outputs are only sent when it is over - a message goes
+// out over the websocket immediately.
+Shiny.addCustomMessageHandler('m2ara_progress', function (msg) {
+  var box = document.getElementById('m2ara-progress');
+  if (!box) { return; }
+  if (msg.done) {
+    box.style.display = 'none';
+    return;
+  }
+  box.style.display = 'block';
+  var bar = box.querySelector('.m2ara-progress-bar');
+  var label = box.querySelector('.m2ara-progress-label');
+  var percent = Math.max(2, Math.round(msg.percent));
+  if (bar) { bar.style.width = percent + '%'; bar.textContent = percent + '%'; }
+  if (label) { label.textContent = msg.label || ''; }
+});
+// Model of a feature ------------------------------------------------------------
+//
+// The table renders the model as a <select> per row. The handler is delegated to
+// the document, because the table redraws its cells on paging, sorting and
+// filtering - a handler bound to the element itself would be lost with them.
+document.addEventListener('change', function (event) {
+  var target = event.target;
+  if (!target || !target.classList || !target.classList.contains('m2ara-model')) {
+    return;
+  }
+  var idx = parseInt(target.getAttribute('data-idx'), 10);
+  if (isNaN(idx) || !window.Shiny) { return; }
+  // a click that leaves the value alone must not start a fit: the cell keeps the
+  // model it was drawn with, and only another one is worth a round trip
+  if (target.value === target.getAttribute('data-original')) { return; }
+  Shiny.setInputValue('mzTableModel', { mzIdx: idx, model: target.value },
+                      { priority: 'event' });
+});

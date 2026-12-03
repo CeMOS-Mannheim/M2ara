@@ -31,7 +31,9 @@ generateDefaults <- function() {
                      halfWindowSize = 20,
                      checkEmpty = TRUE,
                      dir = NULL,
-                     peakMethod = "SuperSmoother")
+                     peakMethod = "SuperSmoother",
+                     fitEngine = "drc",
+                     fitModel = "prefer4PL")
   return(defaults)
 }
 
@@ -54,6 +56,14 @@ defaultsSettingsHandler <- function(userSavedSettings = "settings.csv") {
     defaults <- generateDefaults()
     cat("defaults loaded\n")
   }
+  # a settings file from before the removal may still say nplr; the engine is
+  # gone, so the app starts with drc instead of an empty choice
+  if (!"fitEngine" %in% names(defaults) ||
+      is.na(defaults$fitEngine[[1L]]) ||
+      !identical(as.character(defaults$fitEngine[[1L]]), "drc")) {
+    defaults$fitEngine <- "drc"
+  }
+
   defaults$preproc_settings <-  handleDefaultPreprocSetting(
     smooth_lgl = defaults$smooth,
     rmBl_lgl = defaults$rmBl,
@@ -62,5 +72,6 @@ defaultsSettingsHandler <- function(userSavedSettings = "settings.csv") {
 
   return(defaults)
 }
+
 
 

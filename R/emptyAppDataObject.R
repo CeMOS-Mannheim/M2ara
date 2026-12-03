@@ -1,7 +1,8 @@
 emptyAppDataObject <- function(){
   reactiveValues(selected_dir = NULL,
                  res = NULL, # MALDIcellassay object
-                 spec_all = NULL, # all spectra
+                 spec_all = NULL, # all spectra (only when loaded in this process)
+                 n_spectra = NULL, # how many the last run read, when spec_all is NULL
                  spec_idx = NULL, # indices of non-empty spectra
                  preprocessing = list(smooth = NULL,
                                       rmBl = NULL,

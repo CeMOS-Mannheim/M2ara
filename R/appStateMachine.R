@@ -24,9 +24,11 @@ infoStateRules <- list(
   loadErrorUniqueMz = c("dir_set", "loadErrorUniqueMz"),
   loadErrorMapping = c("dir_set", "loadErrorMapping"),
   errorMapping = c("initial", "dir_set", "loaded", "processed", "errorMapping"),
-  fitErrorRecal = c("loaded", "fitErrorRecal"),
-  fitErrorNorm = c("loaded", "fitErrorNorm"),
-  fitErrorOther = c("loaded", "processed", "fitErrorOther")
+  # the run reads the spectra itself, so a failing fit can follow the folder
+  # directly - there is no separate load state any more
+  fitErrorRecal = c("dir_set", "loaded", "fitErrorRecal"),
+  fitErrorNorm = c("dir_set", "loaded", "fitErrorNorm"),
+  fitErrorOther = c("dir_set", "loaded", "processed", "fitErrorOther")
 )
 
 # does the state exist?

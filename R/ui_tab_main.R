@@ -94,15 +94,42 @@ mainTab <- function(defaults) {
     fluidRow(
       column(12,
              fluidRow(
-               column(12, style = "padding: 4px 0;",
+               column(12, style = "padding: 4px 0; display: flex;
+                                   align-items: center; gap: 8px;",
                       actionButton(inputId = "clearSelection",
                                    label = "Deselect all",
                                    icon = icon("square-check"),
-                                   style = 'padding:2px 8px; font-size:75%')
+                                   style = 'padding:2px 8px; font-size:75%'),
+                      # search and filter belong to the app, so their text survives
+                      # when the table is rendered again (e.g. after fitting
+                      # another model)
+                      div(style = "margin-left: auto; display: flex; align-items: center; gap: 4px;",
+                          tags$label("Search", `for` = "mzTableSearch",
+                                     style = "margin: 0; font-weight: normal; font-size: 75%;"),
+                          div(style = "width: 150px;",
+                              textInput(inputId = "mzTableSearch", label = NULL,
+                                        width = "100%",
+                                        placeholder = "m/z, model ...")),
+                          actionButton(inputId = "mzTableSearchClear", label = NULL,
+                                       icon = icon("xmark"),
+                                       style = 'padding:2px 6px; font-size:75%',
+                                       title = "Clear the search"),
+                          actionButton(inputId = "mzTableFilterClear", label = NULL,
+                                       icon = icon("filter-circle-xmark"),
+                                       style = 'padding:2px 6px; font-size:75%',
+                                       title = "Clear all column filters")
+                      )
                )
              ),
+             # one field per column, like the filter row of the table before:
+             # "306" contains, "> 0.7" larger, "800-1000" between. The columns
+             # come from the server, so a column that appears later (the cluster
+             # label) gets its field with it.
              fluidRow(
-               DT::DTOutput("mzTable") %>%
+               column(12, uiOutput("mzTableFilters"))
+             ),
+             fluidRow(
+               reactable::reactableOutput("mzTable") %>%
                  withSpinner(color="#0dc5c1")
              )
       )

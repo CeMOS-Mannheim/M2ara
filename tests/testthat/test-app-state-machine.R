@@ -24,7 +24,9 @@ test_that("the regular flow is allowed", {
 test_that("jumping is reported", {
   expect_false(isAllowedTransition("initial", "processed"))
   expect_false(isAllowedTransition("processed", "loaded"))
-  expect_false(isAllowedTransition("dir_set", "fitErrorRecal"))
+  expect_false(isAllowedTransition("initial", "fitErrorRecal"))
+  # the run reads the spectra itself, so a failing fit follows the folder directly
+  expect_true(isAllowedTransition("dir_set", "fitErrorRecal"))
 })
 
 test_that("unknown states are rejected", {

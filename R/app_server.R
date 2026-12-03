@@ -15,11 +15,8 @@ appServer <- function(input, output, session, defaults = NULL) {
     showNotification("Settings restored from the link.", duration = 8, type = "message")
   }
 
-  # background processing job and its cache key
-  process_job <- reactiveVal(NULL)
+  # the run itself and the cache key
   loading <- reactiveVal(FALSE)
-  process_status <- reactiveVal(NULL)
-  process_console_bucket <- reactiveVal(-1L)
   process_cache_key <- reactiveVal(NULL)
 
   appData <- selectDir(appData, input, output, defaults = defaults, session = session)
@@ -110,7 +107,7 @@ appServer <- function(input, output, session, defaults = NULL) {
     # pressing Process is also how a failed load is retried, so a usable folder
     # is enough - the error states must not lock the button
     ready <- hasUsableDir(appData$selected_dir)
-    busy <- isTRUE(loading()) || !is.null(process_job())
+    busy <- isTRUE(loading())
     shinyjs::toggleState("process", condition = ready && !busy)
   })
 
@@ -124,7 +121,7 @@ appServer <- function(input, output, session, defaults = NULL) {
   ### dataset card in the sidebar #####
   output$datasetCard <- renderUI({
     datasetCardUi(appData, input,
-                    running = !is.null(process_job()),
+                    running = isTRUE(loading()),
                     loading = isTRUE(loading()))
   })
 
@@ -169,10 +166,16 @@ appServer <- function(input, output, session, defaults = NULL) {
     }
   }, ignoreInit = TRUE)
 
+  ### progress of the run ####
+  # The bar is fed by a custom message (see app.js and the process observer):
+  # messages go over the websocket immediately, while a rendered output is only
+  # sent when the running observer returns - which is after the run.
+
   ### process spectra: loads the spectra if necessary and processes them ####
   observeEvent(input$process, {
-    # a second job while one is running would orphan the first one
-    if (!is.null(process_job())) {
+    # the run blocks this process, so a second one cannot start anyway - but a
+    # click while it runs must not queue up
+    if (isTRUE(loading())) {
       showNotification("Processing is already running.", type = "warning", duration = 4)
       return()
     }
@@ -188,6 +191,9 @@ appServer <- function(input, output, session, defaults = NULL) {
       appData$settings_snapshot <- settingsDataFrame(input)
 
       settings <- processingSettings(input)
+      # what the shown result was computed with, before it is replaced by the
+      # settings of this run - the refit decision needs both
+      previous_signature <- appData$run_signature
       # remembered, so the sidebar can tell whether the shown result still
       # belongs to the settings in the form (the run time is only set when a run
       # actually produced a result)
@@ -211,8 +217,16 @@ appServer <- function(input, output, session, defaults = NULL) {
 
       # 1) unchanged data and settings: the cached result is used (unless a
       # forced run was requested)
-      cached <- if (isTRUE(appData$force_reprocess)) NULL else processCacheGet(cache_key, appData$selected_dir)
+      #
+      # Reading the cache blocks the server, and everything the app renders is
+      # only sent when that is over. Notifications are sent right away, so they
+      # say what is going on in the meantime.
+      forced <- isTRUE(appData$force_reprocess)
+      showNotification("Reading the cached result ...", id = "m2araCache",
+                       duration = NULL, type = "message", closeButton = FALSE)
+      cached <- if (forced) NULL else processCacheGet(cache_key, appData$selected_dir)
       appData$force_reprocess <- FALSE
+      removeNotification("m2araCache")
       if (!is.null(cached)) {
         # keep the sidecar of the entry up to date, so the sidebar can tell that
         # a cached result exists
@@ -235,181 +249,156 @@ appServer <- function(input, output, session, defaults = NULL) {
         return()
       }
 
-      # 2) the spectra for this folder are not in memory yet: read them first
-      if (is.null(appData$spec_all)) {
-        showM2araSpinner()
-        # the files are read synchronously, so at least say what is going on
-        loading(TRUE)
-        process_status(list(percent = 0,
-                            label = spectraLoadingLabel(appData$selected_dir,
-                                                       input$fileFormat)))
-        message(m2araTimeNow(), " loading spectra...\n")
-        appData <- loadSpectraData(input, appData, mapping = appData$mapping)
-        loading(FALSE)
-        process_status(NULL)
-        if (!identical(appData$info_state, "loaded")) {
-          hideM2araSpinner()
-          return()
-        }
-      }
-
-      # change concentrations according to the unit of the UI
-      appData <- setConcentrationUnit(appData, input)
-
-      # the normalization m/z has to be inside the measured range
-      if (is.null(appData$mz_range)) {
-        appData$mz_range <- spectraMassRange(appData$spec_all)
-      }
-      mzRange <- appData$mz_range
-      if (!is.null(mzRange) &&
-          (settings$normMz < mzRange[1L] || settings$normMz > mzRange[2L])) {
-        showNotification(
-          sprintf(paste("The normalization m/z (%.2f) is outside the measured range",
-                        "(%.1f - %.1f Da). The run continues, but check the setting."),
-                  settings$normMz, mzRange[1L], mzRange[2L]),
-          type = "warning", duration = 15)
-      }
-
-      # 3) process in a background process
+      # 2) the run happens in a background process, including reading the
+      # spectra: that is the longest step, it reports progress per spectrum and
+      # the app stays responsive while it runs
       showM2araSpinner()
-      showNotification("Processing started. Please wait.",
-                       duration = 5,
-                       type = "message")
-      message(m2araTimeNow(), " start processing...\n")
 
+      # only the engine, the model and the variance filter changed? Everything
+      # before them is in the result, so the curves can be fitted again without
+      # reading the spectra - a second instead of a minute.
+      #
+      # The comparison is against the signature of the result that is shown, not
+      # against the one just stored for this run, and it covers the preprocessing
+      # as well: a change there is baked into the averaged matrix and needs the
+      # spectra again.
+      refit <- !forced && !is.null(appData$res) && !is.null(previous_signature) &&
+        refitOnly(previous_signature$settings, settings) &&
+        identical(previous_signature$preprocessing, appData$preprocessing) &&
+        identical(previous_signature$concUnits, input$concUnits) &&
+        identical(previous_signature$mapping, mappingHash(appData$mapping)) &&
+        identical(previous_signature$excluded,
+                  sort(as.character(appData$excluded_files)))
 
-      # no cached result: run the pipeline in a background process, the poll
-      # observer below reports progress and collects the result
-      job <- tryCatch(
-        processRunAsync(
-          spec_all = appData$spec_all,
-          spec_idx = appData$spec_idx,
-          centroided = appData$centroided,
-          preprocessing = appData$preprocessing,
-          settings = settings,
-          dir = appData$selected_dir
-        ),
+      if (refit) {
+        showNotification("Fitting the curves again with the new settings ...",
+                         duration = 5, type = "message")
+        message(m2araTimeNow(), " refit only, the spectra stay as they are\n")
+      } else {
+        showNotification("Processing started. Please wait.",
+                         duration = 5,
+                         type = "message")
+        message(m2araTimeNow(), " start processing...\n")
+      }
+
+      # the run happens in this process. The bar is fed by a custom message: it
+      # goes over the websocket immediately, while a rendered output would only be
+      # sent when this observer returns - after the run.
+      showM2araSpinner()
+      loading(TRUE)
+      run_percent <- 0
+
+      tryCatch(
+        {
+          report <- function(stage, done = NA, total = NA) {
+            p <- runProgress(stage, done, total, previous = run_percent)
+            run_percent <<- p$percent
+            session$sendCustomMessage("m2ara_progress",
+                                      list(percent = p$percent, label = p$label))
+            invisible(NULL)
+          }
+
+          out <- if (refit) {
+            report("fit")
+            list(ok = TRUE, res = refitAssay(appData$res, settings), summary = NULL)
+          } else {
+            loadAndProcess(
+              input = input,
+              folder = appData$selected_dir,
+              mapping = appData$mapping,
+              settings = settings,
+              progress = report
+            )
+          }
+        },
         error = function(e) {
-          message("could not start the processing job: ", conditionMessage(e))
-          NULL
+          # a failing run is reported in the app; the log is what explains it
+          message("the run failed: ", conditionMessage(e))
+          calls <- sys.calls()
+          for (i in seq_along(calls)) {
+            message("  ", i, ": ", paste(deparse(calls[[i]]), collapse = " "))
+          }
+          out <<- list(ok = FALSE, error = "fitErrorOther",
+                       problem = conditionMessage(e))
+        },
+        finally = {
+          session$sendCustomMessage("m2ara_progress", list(done = TRUE))
+          hideM2araSpinner()
+          loading(FALSE)
         }
       )
 
-      if (is.null(job)) {
-        setInfoState(appData, "fitErrorOther")
-        hideM2araSpinner()
-        showNotification("Processing could not be started.",
-                         type = "error", duration = 10)
+      if (!isTRUE(out$ok)) {
+        reason <- if (is.null(out$error) || length(out$error) == 0L) {
+          "fitErrorOther"
+        } else {
+          as.character(out$error)[[1L]]
+        }
+        setInfoState(appData, switch(reason,
+                                     loadErrorNum = "loadErrorNum",
+                                     loadErrorFormat = "loadErrorFormat",
+                                     loadErrorUniqueMz = "loadErrorUniqueMz",
+                                     loadErrorMapping = "loadErrorMapping",
+                                     recal = "fitErrorRecal",
+                                     norm = "fitErrorNorm",
+                                     "fitErrorOther"))
+        if (!is.null(out$problem) && nzchar(out$problem)) {
+          appData$load_problem <- out$problem
+          showNotification(out$problem, type = "error", duration = 20)
+        }
         return()
       }
 
-      process_status(list(percent = 0, label = "Starting ..."))
-      process_console_bucket(-1L)
-      process_job(job)
-    }
-  })
-
-  ### processing job: progress, result and cancel ####
-  output$processRunning <- reactive({ !is.null(process_job()) })
-  outputOptions(output, "processRunning", suspendWhenHidden = FALSE)
-
-  # busy while loading or processing
-  output$processBusy <- reactive({ isTRUE(loading()) || !is.null(process_job()) })
-  outputOptions(output, "processBusy", suspendWhenHidden = FALSE)
-
-  output$processStatus <- renderUI({
-    status <- process_status()
-    if (is.null(status)) {
-      return(NULL)
-    }
-
-    tagList(
-      div(class = "progress", style = "height: 16px; margin-bottom: 4px;",
-          div(class = "progress-bar progress-bar-striped active",
-              role = "progressbar",
-              style = sprintf("width: %d%%;", max(2, status$percent)),
-              sprintf("%d%%", status$percent))),
-      tags$small(status$label)
-    )
-  })
-
-  observe({
-    job <- process_job()
-    if (is.null(job)) return()
-
-    if (!processJobDone(job)) {
-      status <- processJobStatus(job)
-      label <- processStageLabel(status$stage)
-      if (!is.na(status$total) && status$total > 0) {
-        label <- sprintf("%s %d/%d", label, status$done, status$total)
-      }
-      process_status(list(percent = status$percent, label = label))
-
-      # console output, but only every 10 percent
-      bucket <- as.integer(status$percent / 10)
-      if (bucket > process_console_bucket()) {
-        process_console_bucket(bucket)
-        message(sprintf("  %s (%d%%)", label, status$percent))
+      # what the spectra said
+      if (!is.null(out$summary)) {
+        appData$n_spectra <- out$summary$spectra
+        appData$mz_range <- out$summary$mzRange
+        appData$centroided <- isTRUE(out$summary$centroided)
+        appData$skipped <- out$summary$skipped
       }
 
-      invalidateLater(500)
-      return()
-    }
-
-    out <- processJobResult(job)
-    job_log <- processJobLog(job)
-    processJobCleanup(job)
-    process_job(NULL)
-    process_status(NULL)
-    process_console_bucket(-1L)
-    hideM2araSpinner()
-
-    if (is.null(out)) {
-      setInfoState(appData, "fitErrorOther")
-      if (nzchar(job_log)) {
-        message("processing failed:\n", job_log)
-        showNotification(paste0("Processing failed: ",
-                                strsplit(job_log, "\n")[[1]][1]),
-                         type = "error", duration = 15)
-      } else {
-        showNotification("Processing failed. Please check the settings.",
-                         type = "error", duration = 15)
+      # a concentration range that far below an assay is almost always a folder
+      # naming that is already in molar units: say it instead of showing hundreds
+      # of flat lines
+      if (!is.null(out$summary$concWarning) && !is.na(out$summary$concWarning) &&
+          nzchar(out$summary$concWarning)) {
+        showNotification(out$summary$concWarning, type = "warning", duration = 20)
+        message(m2araTimeNow(), " concentration warning: ", out$summary$concWarning, "\n")
       }
-      return()
+
+      # the normalization m/z has to be inside the measured range
+      mzRange <- appData$mz_range
+      normMz <- tryCatch(settings$normMz, error = function(e) NULL)
+      if (!is.null(normMz) && !is.null(mzRange) &&
+          (normMz < mzRange[1L] || normMz > mzRange[2L])) {
+        showNotification(
+          sprintf(paste("The normalization m/z (%.2f) is outside the measured range",
+                        "(%.1f - %.1f Da). The run continues, but check the setting."),
+                  normMz, mzRange[1L], mzRange[2L]),
+          type = "warning", duration = 15)
+      }
+
+      tryCatch(
+        {
+          processCachePut(process_cache_key(),
+                          value = list(res = out$res,
+                                       centroided = isTRUE(appData$centroided)),
+                          dir = appData$selected_dir)
+          cache_refresh(cache_refresh() + 1L)
+          appData <- storeResults(appData, res = out$res, input,
+                                  stats = getStatistics(out$res))
+        },
+        finally = {
+          hideM2araSpinner()
+          loading(FALSE)
+        }
+      )
+      session$sendCustomMessage("m2ara_reset_selection", list())
+      applyPendingSelection()
+      updateActionButton(inputId = "process", label = "Re-process")
+      message(m2araTimeNow(), if (refit) " refit done\n" else " processing done\n")
+      showNotification("Processing finished.", type = "message", duration = 3)
     }
-
-    if (!isTRUE(out$ok)) {
-      setInfoState(appData, switch(out$error,
-                                   recal = "fitErrorRecal",
-                                   norm = "fitErrorNorm",
-                                   "fitErrorOther"))
-      return()
-    }
-
-    processCachePut(process_cache_key(),
-                    value = list(res = out$res,
-                                 centroided = isTRUE(appData$centroided)),
-                    dir = appData$selected_dir)
-    cache_refresh(cache_refresh() + 1L)
-    appData <- storeResults(appData, res = out$res, input,
-                            stats = getStatistics(out$res))
-    session$sendCustomMessage("m2ara_reset_selection", list())
-    applyPendingSelection()
-    updateActionButton(inputId = "process", label = "Re-process")
-    showNotification("Processing finished.", type = "message", duration = 3)
-  })
-
-  observeEvent(input$cancelProcess, {
-    job <- process_job()
-    if (is.null(job)) return()
-
-    processJobCancel(job)
-    processJobCleanup(job)
-    process_job(NULL)
-    process_status(NULL)
-    process_console_bucket(-1L)
-    hideM2araSpinner()
-    showNotification("Processing cancelled.", type = "warning", duration = 5)
   })
 
   ### Peak table ####
@@ -441,6 +430,9 @@ appServer <- function(input, output, session, defaults = NULL) {
     appData$spec_all <- NULL
     appData$spec_idx <- NULL
     appData$force_reprocess <- TRUE
+    # the loader only reads when the state says that nothing is loaded; without
+    # this the run would start with no spectra at all
+    setInfoState(appData, "dir_set")
 
     showNotification("Cache bypassed - the spectra are read and processed again.",
                      type = "message", duration = 6)
@@ -456,14 +448,232 @@ appServer <- function(input, output, session, defaults = NULL) {
       type = "message", duration = 5
     )
   })
-  # first initialization
-  output$mzTable <- createDataTable(appData$stats,
-                                    plot_ready = appData$show_plot)
+  # the search and the column filters of the peak table. They belong to the app,
+  # not to the table widget: only that way does the text survive when the table is
+  # rendered again (after another model was fitted for a feature, for example).
+  table_search <- shiny::debounce(reactive({
+    value <- input$mzTableSearch
+    if (is.null(value)) "" else value
+  }), 250)
 
-  # on reprocess or if data is send from PCA or clustering
-  observeEvent(appData$stats, {
-    output$mzTable <- createDataTable(appData$stats,
-                                      plot_ready = appData$show_plot)
+  # the columns that can be filtered: the ones in the table that is shown now. A
+  # column that comes later (the cluster label) gets its field with it.
+  filterColumns <- reactive({
+    resultFilterColumns(appData$stats)
+  })
+
+  # what was typed into the fields. It is kept here and not in the rendered UI, so
+  # the row can be built again when the columns change without losing the text.
+  filterValues <- reactiveVal(list())
+
+  output$mzTableFilters <- renderUI({
+    columns <- filterColumns()
+    # isolated: typing into a field must not render the row again (which would
+    # take the focus out of the field)
+    values <- isolate(filterValues())
+
+    column(12, style = paste("display: flex; gap: 4px; align-items: flex-end;",
+                             "padding: 0 0 4px 0;"),
+           lapply(columns, function(column) {
+             div(style = "flex: 1 1 0; min-width: 60px;",
+                 tags$label(column, `for` = paste0("mzFilter_", column),
+                            style = paste("margin: 0; font-weight: normal;",
+                                          "font-size: 70%; color: #555;")),
+                 # the filter applies when the field is done - Enter or leaving
+                 # it - and not on every keystroke: "800-900" passes through
+                 # "800" and "800-" on the way, and the table should not
+                 # flicker through the states in between
+                 tags$input(id = paste0("mzFilter_", column), type = "text",
+                            class = "form-control",
+                            style = "height: 28px; padding: 2px 6px;",
+                            value = if (is.null(values[[column]])) "" else values[[column]],
+                            placeholder = filterHint(column),
+                            onchange = paste0("Shiny.setInputValue('",
+                                              paste0("mzFilter_", column),
+                                              "', this.value, {priority: 'event'});"),
+                            onkeydown = paste0("if (event.key === 'Enter' || ",
+                                               "event.keyCode === 13) {",
+                                               " event.preventDefault();",
+                                               " this.blur(); }")))
+           })
+    )
+  })
+
+  # keep what was typed
+  observe({
+    columns <- filterColumns()
+    values <- isolate(filterValues())
+    changed <- FALSE
+    for (column in columns) {
+      value <- input[[paste0("mzFilter_", column)]]
+      if (is.null(value) || identical(values[[column]], value)) {
+        next
+      }
+      values[[column]] <- value
+      changed <- TRUE
+    }
+    if (changed) {
+      filterValues(values)
+    }
+  })
+
+  # one filter field per column, collected into a named list
+  table_filters <- shiny::debounce(reactive({
+    values <- filterValues()
+    values[intersect(names(values), filterColumns())]
+  }), 300)
+
+  observeEvent(input$mzTableSearchClear, {
+    updateTextInput(session, "mzTableSearch", value = "")
+  })
+
+  observeEvent(input$mzTableFilterClear, {
+    for (column in filterColumns()) {
+      updateTextInput(session, paste0("mzFilter_", column), value = "")
+    }
+    filterValues(list())
+  })
+
+  # the rows the table shows: the statistics, narrowed by the search and the
+  # filters. Both are reactive, so the table is rendered again when either of them
+  # changes - and the text stays where the user typed it.
+  tableRows <- reactive({
+    filterStats(appData$stats, table_search(), table_filters())
+  })
+
+  # reactable reports the order and the page it shows. The order is given to the
+  # table when it is built again (after another model was fitted for one feature,
+  # for example), the page after it exists: only that one row changes, everything
+  # else the user was looking at stays.
+  tableSorted <- reactive({
+    input[[paste0("mzTable__reactable__sorted")]]
+  })
+
+  output$mzTable <- reactable::renderReactable({
+    rows <- tableRows()
+    # isolated: sorting must not render the table again, it only says where the
+    # rows were when it was built
+    sorted <- isolate(tableSorted())
+    page <- isolate(input[[paste0("mzTable__reactable__page")]])
+    pages <- max(1L, ceiling(nrow(rows) / 20))
+    if (length(page) != 1L || !is.finite(page)) {
+      page <- 1L
+    }
+    page <- min(page, pages)
+
+    # the table is not sent yet: the page has to wait until it is, so it is set
+    # after this flush and not before it
+    if (page > 1L) {
+      session$onFlushed(function() {
+        reactable::updateReactable("mzTable", page = as.integer(page))
+      }, once = TRUE)
+    }
+
+    resultTable(rows, plot_ready = appData$show_plot, sorted = sorted)
+  })
+
+  # the model of one feature was changed in the table: fit that feature again and
+  # take its numbers into the table. Everything else in the result stays, so this
+  # is a fit of one curve, not a run.
+  observeEvent(input$mzTableModel, {
+    change <- input$mzTableModel
+    if (is.null(change) || is.null(change$mzIdx) || is.null(change$model)) {
+      return()
+    }
+    if (is.null(appData$res)) {
+      return()
+    }
+
+    # the model it already has? then there is nothing to fit. The browser also
+    # filters that, but a redraw can report the same value again
+    current <- tryCatch(MALDIcellassay::getFitModel(appData$res),
+                        error = function(e) NULL)
+    if (!is.null(current)) {
+      now <- current$model[current$mzIdx == as.integer(change$mzIdx)]
+      if (length(now) == 1L && !is.na(now) && identical(as.character(now),
+                                                       as.character(change$model))) {
+        return()
+      }
+    }
+
+    engine <- tryCatch(MALDIcellassay::getFitEngine(appData$res),
+                       error = function(e) NULL)
+    if (!identical(engine, "drc")) {
+      showNotification("The model can only be changed for the drc engine.",
+                       type = "warning", duration = 6)
+      return()
+    }
+
+    res <- tryCatch(
+      MALDIcellassay::setFeatureModel(appData$res, as.integer(change$mzIdx),
+                                      change$model),
+      error = function(cond) {
+        showNotification(paste("Could not fit this feature:",
+                               conditionMessage(cond)),
+                         type = "error", duration = 10)
+        NULL
+      }
+    )
+    if (is.null(res)) {
+      return()
+    }
+
+    appData$res <- res
+
+    # only the row of this feature is new: the intensities did not change, so
+    # SSMD, V' and Z' stay - the curve related numbers and the score that uses the
+    # fold change are taken over. One feature costs milliseconds.
+    one <- tryCatch(MALDIcellassay::getFeatureStatistics(res, as.integer(change$mzIdx)),
+                    error = function(cond) NULL)
+    stats <- appData$stats
+    i <- if (is.null(one)) integer(0) else which(stats$mzIdx == one$mzIdx)
+    if (length(i) == 1L) {
+      stats$fit[i] <- one$model
+      stats$pEC50[i] <- round(one$pEC50, 2)
+      stats$pEC50_low[i] <- round(one$pEC50_low, 2)
+      stats$pEC50_high[i] <- round(one$pEC50_high, 2)
+      stats$R2[i] <- round(one$R2, 2)
+      stats$systematic_error[i] <- one$systematic_error
+      stats$log2FC[i] <- round(one$log2FC, 2)
+      # V' is the residual spread of the fit, so it changes with the model as well
+      vPrime <- tryCatch(
+        MALDIcellassay::calculateVPrime(res, idx = as.integer(change$mzIdx)),
+        error = function(cond) NA_real_
+      )
+      if (length(vPrime) == 1L && is.finite(vPrime)) {
+        stats$FV[i] <- round(vPrime, 2)
+      }
+      score <- CalculateCurveResponseScore(z = stats$FZ[i], v = stats$FV[i],
+                                           log2FC = stats$log2FC[i])
+      stats$CRS[i] <- max(0, score)
+      # the AIC of every family that was fitted for this feature: switching may
+      # have changed which one is shown
+      aic <- tryCatch(MALDIcellassay::getCandidateAic(res, idx = i),
+                      error = function(cond) NULL)
+      if (!is.null(aic) && nrow(aic) == 1L) {
+        for (column in c("AIC_4PL", "AIC_5PL", "AIC_BC")) {
+          if (column %in% names(stats) && column %in% names(aic)) {
+            stats[[column]][i] <- aic[[column]][1L]
+          }
+        }
+      }
+      appData$stats_original <- stats
+      # the table renders itself again from the new statistics; the search field
+      # keeps its text because it is an input of the app
+      appData$stats <- stats
+    } else {
+      # the table does not know the feature (should not happen): rebuild it
+      stats <- getStatistics(res) %>%
+        dplyr::rename("FZ" = `Z'`, "FV" = `V'`, "FS" = SSMD)
+      appData$stats_original <- stats
+      appData$stats <- stats
+    }
+
+    showNotification(
+      sprintf("Feature %s is now fitted with %s.",
+              format(stats$mz[i], nsmall = 3), change$model),
+      type = "message", duration = 4
+    )
   })
 
   ### curve and peak plots ####
@@ -519,24 +729,28 @@ appServer <- function(input, output, session, defaults = NULL) {
       }
 
       if (length(sel) > 1L) {
-        return(ggplotly(plotCurvesOverlay(appData$res, sel,
-                                          errorbars = input$errorbars,
-                                          normalize = isTRUE(input$normalizeCompare))))
+        p <- plotCurvesOverlay(appData$res, sel,
+                               errorbars = input$errorbars,
+                               normalize = isTRUE(input$normalizeCompare))
+        return(addCurveBand(ggplotly(p), p))
       }
 
       # one feature uses the same overlay, so "normalize curves" works here too;
       # a single curve stays black like in the original curve plot
-      p_curve <- plotCurvesOverlay(appData$res, sel,
-                                   errorbars = input$errorbars,
-                                   normalize = isTRUE(input$normalizeCompare),
-                                   colour = "black") +
+      p <- plotCurvesOverlay(appData$res, sel,
+                             errorbars = input$errorbars,
+                             normalize = isTRUE(input$normalizeCompare),
+                             colour = "black")
+      band <- attr(p, "m2araBand")
+      p_curve <- p +
         labs(title = paste0("m/z = ",
                             round(
                               getMzFromMzIdx(appData$res,
                                              selected_features()[1]),
                               2)))
+      attr(p_curve, "m2araBand") <- band
 
-      ggplotly(p_curve)
+      addCurveBand(ggplotly(p_curve), p_curve)
     } else {
       dummyPlot()
     }
@@ -863,8 +1077,8 @@ appServer <- function(input, output, session, defaults = NULL) {
     curves <- curveClusterData(appData$res)
     if (is.null(curves)) {
       showNotification(
-        paste("No usable curves - cannot run clustering.",
-              "At least 10 curves with a reasonable fit are needed."),
+        paste("No curves with a shape - cannot run clustering.",
+              "At least 10 curves that rise above their noise are needed."),
         type = "error", duration = 15)
       return()
     }
@@ -872,7 +1086,8 @@ appServer <- function(input, output, session, defaults = NULL) {
     features <- attr(curves, "features")
     if (features < 10L) {
       showNotification(
-        sprintf("Only %d usable curves - the clustering needs at least 10.", features),
+        sprintf(paste("Only %d curves rise above their noise - the clustering",
+                      "needs at least 10."), features),
         type = "error", duration = 15)
       return()
     }
@@ -886,14 +1101,15 @@ appServer <- function(input, output, session, defaults = NULL) {
       return()
     }
 
-    excluded <- c(if (attr(curves, "excludedFit") > 0L)
-                    sprintf("%d with a poor fit", attr(curves, "excludedFit")),
-                  if (attr(curves, "excludedFlat") > 0L)
-                    sprintf("%d without rise", attr(curves, "excludedFlat")))
-    if (length(excluded) > 0L) {
-      showNotification(sprintf("%d curves are left out before the clustering: %s.",
-                               features, paste(excluded, collapse = ", ")),
-                       type = "warning", duration = 10)
+    # flat curves are not part of the clustering (they cannot be normalised), but
+    # they are shown as a group of their own in the table
+    appData$clust_flat <- attr(curves, "flat")
+    if (length(appData$clust_flat) > 0L) {
+      showNotification(
+        sprintf(paste("%d curves do not rise above their noise: they are not",
+                      "clustered and appear as cluster 0 in the table."),
+                length(appData$clust_flat)),
+        type = "message", duration = 10)
     }
 
     clust_cancelled(FALSE)
@@ -1002,6 +1218,13 @@ appServer <- function(input, output, session, defaults = NULL) {
     if (appData$show_plot & !is.null(appData$clust)) {
 
       clusters <- extractLaClusters(appData$clust, k = input$num_cluster)
+      # curves that do not rise above their noise were not clustered; they are the
+      # group 0 of the result so that no feature disappears from the table
+      flat <- tryCatch(appData$clust_flat, error = function(cond) NULL)
+      if (is.null(flat)) {
+        flat <- numeric(0)
+      }
+      clusters <- clustersWithFlat(clusters, flat)
       appData$stats <- appData$stats_original %>%
         left_join(clusters, by = join_by(mzIdx))
       message("Updated peak table with clustering data.\n")
@@ -1010,7 +1233,8 @@ appServer <- function(input, output, session, defaults = NULL) {
 
   ### save settings ####
   observeEvent(input$saveSettings, {
-    saveSettings(input, filename = "settings.csv", info_state = appData$info_state)
+    saveSettings(input, filename = "settings.csv", info_state = appData$info_state,
+                 selected_dir = appData$selected_dir)
     settings_saved(Sys.time())
     showNotification("Settings saved to settings.csv.", type = "message", duration = 5)
   })
@@ -1027,15 +1251,22 @@ appServer <- function(input, output, session, defaults = NULL) {
   # one archive with the tables, the settings, run information and an overview
   # figure of the top ranked features
   output$exportRun <- downloadHandler(
+    # the browser needs a file name even when nothing can be exported: an empty
+    # name makes Shiny fail with a message that says nothing about the reason
     filename = function() {
-      if (isTRUE(appData$show_plot)) {
-        paste0(basename(getDirectory(appData$res)), "_M2ara_export.zip")
+      stem <- tryCatch(basename(getDirectory(appData$res)),
+                       error = function(cond) NULL)
+      if (is.null(stem) || !nzchar(stem) || is.na(stem)) {
+        stem <- "M2ara"
       }
+      paste0(stem, "_M2ara_export.zip")
     },
     content = function(file) {
-      if (!isTRUE(appData$show_plot)) {
-        warning("Nothing to export. Load and process data.")
-        return(invisible(NULL))
+      # the archive needs a result, not a figure on the screen
+      if (is.null(appData$res) || is.null(appData$stats)) {
+        showNotification("Nothing to export - run the spectra first.",
+                         type = "warning", duration = 8)
+        stop("Nothing to export: there is no processed result yet.", call. = FALSE)
       }
 
       settings_file <- file.path(tempdir(), "m2ara_settings_export.csv")
@@ -1047,7 +1278,6 @@ appServer <- function(input, output, session, defaults = NULL) {
         stats = appData$stats,
         settings = settings_file,
         centroided = isTRUE(appData$centroided),
-        plot_ready = appData$show_plot,
         samples = appData$samples,
         samples_source = appData$mapping_source
       )
@@ -1057,7 +1287,7 @@ appServer <- function(input, output, session, defaults = NULL) {
   # concentration mapping by an external sample sheet
 
 
-  exportTestValues(numSpec = length(appData$spec_all),
+  exportTestValues(numSpec = if (!is.null(appData$spec_all)) length(appData$spec_all) else appData$n_spectra,
                    isSpectrumList = MALDIquant::isMassSpectrumList(appData$spec_all),
                    infoState =  appData$info_state,
                    showPlot = appData$show_plot,
@@ -1071,3 +1301,4 @@ appServer <- function(input, output, session, defaults = NULL) {
   })
 
 }
+

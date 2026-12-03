@@ -1,3 +1,23 @@
+# Path of the sources when M2ara is loaded from a checkout (development), NULL
+# for an installed package: a background process then uses the installed one.
+processDevelopmentPath <- function() {
+  ns <- tryCatch(asNamespace("M2ara"), error = function(e) NULL)
+  if (is.null(ns)) {
+    return(NULL)
+  }
+  path <- tryCatch(getNamespaceInfo(ns, "path"), error = function(e) NULL)
+  if (is.null(path) || !dir.exists(path)) {
+    return(NULL)
+  }
+  # an installed package has R/M2ara.rdb, a checkout has R/*.R sources
+  r_dir <- file.path(path, "R")
+  is_source <- dir.exists(r_dir) && length(list.files(r_dir, pattern = "\\.R$")) > 0L
+  if (!is_source) {
+    return(NULL)
+  }
+  path
+}
+
 # One button: as soon as a folder is selected, "Process spectra" loads the
 # spectra (if necessary) and processes them.
 handleButtonStatus <- function(appData) {
@@ -13,6 +33,9 @@ handleButtonStatus <- function(appData) {
 }
 
 setConcentrationUnit <- function(appData, input) {
+  # always present, so a caller can read it without a NULL check
+  appData$conc_warning <- NA_character_
+
   if(!input$concUnits == "M") {
     message("Changing concentrations to ", input$concUnits, ".\n")
   }
@@ -27,7 +50,25 @@ setConcentrationUnit <- function(appData, input) {
                         1)
 
   # change concentrations according to unit
-  names(appData$spec_all) <- appData$org_conc * unitFactor
+  org <- tryCatch(appData$org_conc, error = function(e) NULL)
+  if (is.null(org) || length(org) == 0L) {
+    return(appData)
+  }
+  concentrations <- org * unitFactor
+  names(appData$spec_all) <- concentrations
+
+  # a range that small is not a concentration range of an assay, it is a folder
+  # name that is already in molar units while another unit was selected. The curve
+  # fit cannot start from such numbers, and every feature would end as a flat line
+  # without a word about why.
+  finite <- concentrations[is.finite(concentrations) & concentrations > 0]
+  if (length(finite) > 0L && max(finite) < 1e-12) {
+    appData$conc_warning <- sprintf(
+      paste("The highest concentration is %s M. That is far below any assay and",
+            "the curves will not be fittable - check whether the folder names are",
+            "already in molar units while another unit is selected."),
+      format(max(finite), scientific = TRUE, digits = 2))
+  }
 
   return(appData)
 }

@@ -71,7 +71,8 @@ wait_for_info_state <- function(app, state, timeout = 600) {
   }
 }
 
+# die mzML-Testdaten liegen im Paket (tests/testthat/mzML), nur ein Download
+# ueberschreibt sie und wird wieder entfernt
 clean_mzml_data <- function() {
-  unlink("mzML", recursive = TRUE)
   unlink("testdata_mzML.zip")
 }

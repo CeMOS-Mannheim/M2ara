@@ -1,3 +1,12 @@
+# the layers that draw curves or points carry a colour; the confidence band of a
+# fit is a ribbon with a fill and belongs to its curve
+colourLayers <- function(p) {
+  built <- ggplot2::ggplot_build(p)$data
+  built[vapply(built, function(d) {
+    "colour" %in% names(d) && any(!is.na(d$colour))
+  }, logical(1))]
+}
+
 test_that("plotCurvesOverlay draws one curve per feature", {
   res <- MALDIcellassay::Blank2022res
   stats <- getStatistics(res)
@@ -6,12 +15,12 @@ test_that("plotCurvesOverlay draws one curve per feature", {
   p <- plotCurvesOverlay(res, sel, errorbars = "none")
   expect_s3_class(p, "ggplot")
 
-  colours <- unique(ggplot2::ggplot_build(p)$data[[1]]$colour)
+  colours <- unique(unlist(lapply(colourLayers(p), function(d) d$colour)))
   expect_equal(length(colours), length(sel))
 
   # normalisation scales every curve into [0, 1]
   p_norm <- plotCurvesOverlay(res, sel, errorbars = "none", normalize = TRUE)
-  built <- ggplot2::ggplot_build(p_norm)$data[[1]]
+  built <- colourLayers(p_norm)[[1L]]
   expect_true(all(built$y >= -1e-8 & built$y <= 1 + 1e-8))
 })
 
@@ -91,7 +100,8 @@ test_that("the overlay works for a single feature and can normalize it", {
 
   # after normalizing, the curve runs from 0 to 1
   built <- ggplot2::ggplot_build(pNorm)
-  ys <- unlist(lapply(built$data, function(d) d$y))
+  ys <- unlist(lapply(colourLayers(pNorm), function(d) d$y))
+  ys <- ys[is.finite(ys)]
   expect_true(min(ys) >= 0 && max(ys) <= 1)
 })
 test_that("a single curve can be drawn in black", {
@@ -99,12 +109,12 @@ test_that("a single curve can be drawn in black", {
 
   p <- plotCurvesOverlay(res, 1, colour = "black")
   built <- ggplot2::ggplot_build(p)
-  colours <- unique(unlist(lapply(built$data, function(d) d$colour)))
+  colours <- unique(unlist(lapply(colourLayers(p), function(d) d$colour)))
   expect_true(all(colours == "black"))
 
   # several curves keep the feature palette
   multi <- plotCurvesOverlay(res, c(1, 2))
-  mcols <- unique(unlist(lapply(ggplot2::ggplot_build(multi)$data,
+  mcols <- unique(unlist(lapply(colourLayers(multi),
                                 function(d) d$colour)))
   expect_true(any(mcols != "black"))
 })

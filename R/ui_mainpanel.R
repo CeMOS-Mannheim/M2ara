@@ -42,6 +42,20 @@ appMainPanel <- function(defaults) {
                                     )
                                 ),
                                 div(class = "m2ara-group", style = "margin-bottom: 10px;",
+                                    div(class = "m2ara-group-title", "Curve fitting"),
+                                    fluidRow(
+                                      column(4,
+                                             selectInput(inputId = "fitModel",
+                                                         label = "Model",
+                                                         choices = c("prefer 4PL" = "prefer4PL",
+                                                                     "best fit (AIC)" = "best"),
+                                                         selected = defaults$fitModel,
+                                                         width = "100%") %>%
+                                               helper(type = "markdown", content = "fitmodel")
+                                      )
+                                    )
+                                ),
+                                div(class = "m2ara-group", style = "margin-bottom: 10px;",
                                     div(class = "m2ara-group-title", "Cache and sharing"),
                                     fluidRow(
                                       column(3,

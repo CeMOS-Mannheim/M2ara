@@ -1,5 +1,4 @@
 pak
-nplr
 dplyr
 tibble
 tidyr
@@ -7,12 +6,12 @@ ggplot2
 forcats
 MALDIquant
 MALDIquantForeign
-DT
 plotly
 shiny
 shinyFiles
 shinycssloaders
 shinyhelper
+reactable
 shinybusy
 shinytest2
 common

@@ -5,7 +5,12 @@ test_that("mzML data can be loaded with expected properties", {
   spectra <- MALDIquantForeign::import("mzML", type = "mzML")
 
   expect_true(MALDIquant::isMassSpectrumList(spectra))
-  expect_length(spectra, 144)
+  # the data that ships with the package is a cut-out of the Unger2020 set:
+  # two spectra per concentration, one mass window - so the run stays a test
+  # and not a benchmark
+  expect_length(spectra, 9)
+  expect_true(all(vapply(spectra, function(s) length(MALDIquant::mass(s)) > 1000,
+                         logical(1))))
 
   # check valid intensity/mass values
   for (s in spectra) {

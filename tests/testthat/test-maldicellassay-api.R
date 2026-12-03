@@ -10,11 +10,15 @@ test_that("the MALDIcellassay internals used by M2ara are unchanged", {
     ".aggregateSpectra" = c("spec", "averageMethod", "SNR", "monoisotopicFilter",
                             "binTol", "normMz", "normTol", "halfWindowSize",
                             "peakMethod", "verbose"),
-    "calculatePeakStatistics" = c("curveFits", "singlePeaks", "spec"),
     ".detectPeaks" = c("spec", "SNR", "method", "halfWindowSize"),
     ".preprocess" = c("peaks_single", "spec", "SinglePointRecal", "normMz",
                       "normTol", "normMeth", "alignTol", "allowNoMatches",
-                      "verbose")
+                      "verbose"),
+    ".fitGoodness" = "model",
+    "calculateFC" = "model",
+    ".getEstimates" = c("model", "target"),
+    "singleSpectraMatrix" = "peaks",
+    ".getSigmaFit" = c("res", "idx")
   )
 
   for (fun in names(expected)) {
@@ -38,8 +42,16 @@ test_that("M2ara does not use MALDIcellassay internals beyond the guarded ones",
   }))
 
   used <- sub("MALDIcellassay:::", "", used)
-  guarded <- c(".repairMetaData", ".aggregateSpectra", "calculatePeakStatistics",
-               ".detectPeaks", ".preprocess")
+  guarded <- c(".repairMetaData", ".aggregateSpectra", ".detectPeaks",
+               ".preprocess", ".fitGoodness", "calculateFC", ".getEstimates",
+               "singleSpectraMatrix", ".getSigmaFit")
 
   expect_length(setdiff(used, guarded), 0L)
+})
+
+test_that("the functions M2ara calls by name are exported", {
+  # calculatePeakStatistics() and stopIfNotIsMALDIassay() are part of the API, so
+  # the app calls them with `::`
+  exported <- getNamespaceExports("MALDIcellassay")
+  expect_true(all(c("calculatePeakStatistics", "stopIfNotIsMALDIassay") %in% exported))
 })
