@@ -88,7 +88,12 @@ test_that("mzML workflow: load spectra, process, export a complete archive", {
 
   csv_content <- read.csv(file.path(unpacked, "peak_table.csv"))
   expect_gt(nrow(csv_content), 0)
-  # the testdata is a cut-out of a real run: it proves the way through the app,
-  # not that the curves are good - the export test checks that on Blank2022res
-  expect_true(all(c("mz", "pEC50", "R2") %in% names(csv_content)))
+
+  # the reference point of the dataset: the E3S signal at 349.11 is the feature
+  # the publication reports, its pIC50 should be 6.1 (README)
+  target <- csv_content[which.min(abs(csv_content$mz - 349.11)), ]
+  expect_lt(abs(target$mz - 349.11), 0.1)
+  expect_gt(target$CRS, 0)
+  expect_gt(target$R2, 0.9)
+  expect_lt(abs(target$pEC50 - 6.1), 0.3)
 })

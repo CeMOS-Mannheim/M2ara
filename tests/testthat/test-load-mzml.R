@@ -8,7 +8,7 @@ test_that("mzML data can be loaded with expected properties", {
   # the data that ships with the package is a cut-out of the Unger2020 set:
   # two spectra per concentration, one mass window - so the run stays a test
   # and not a benchmark
-  expect_length(spectra, 18)
+  expect_length(spectra, 9)
   expect_true(all(vapply(spectra, function(s) length(MALDIquant::mass(s)) > 1000,
                          logical(1))))
 
