@@ -87,3 +87,37 @@ test_that("a processed run carries fitted curves, not only rows", {
   expect_gt(sum(!is.na(stats$pEC50)), 0)
   expect_gt(max(stats$R2, na.rm = TRUE), 0.8)
 })
+
+test_that("the export carries the log of the session", {
+  dir <- withr::local_tempdir()
+  withr::local_options(list(m2ara.log_dir = dir))
+  logReset()
+
+  path <- logStart()
+  logSetRun("ab12cd")
+  logInfo("a run was here")
+  logStop()
+
+  # the export reads the log of the running session, not of a finished one
+  logAttach(path)
+  on.exit(logReset(), add = TRUE)
+
+  res <- MALDIcellassay::Blank2022res
+  zip_file <- tempfile(fileext = ".zip")
+  on.exit(unlink(zip_file), add = TRUE)
+
+  exportRun(zip_file, res = res, stats = getStatistics(res), settings = NULL,
+            centroided = FALSE)
+
+  entries <- utils::unzip(zip_file, list = TRUE)$Name
+  expect_true("run.log" %in% entries)
+
+  unpacked <- tempfile()
+  dir.create(unpacked)
+  on.exit(unlink(unpacked, recursive = TRUE), add = TRUE)
+  utils::unzip(zip_file, exdir = unpacked)
+
+  lines <- readLines(file.path(unpacked, "run.log"))
+  expect_true(any(grepl("run=ab12cd .*a run was here", lines)))
+  expect_true(any(grepl("run.log", readLines(file.path(unpacked, "README.md")))))
+})

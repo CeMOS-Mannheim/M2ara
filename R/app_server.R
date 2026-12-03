@@ -1258,6 +1258,33 @@ appServer <- function(input, output, session, defaults = NULL) {
     showNotification("Settings saved to settings.csv.", type = "message", duration = 5)
   })
 
+  ### log ####
+  # the file the logger writes; the button hands it over as it is, so the user
+  # can attach the session to a bug report
+  output$logInfo <- renderText({
+    path <- logFile()
+    if (is.null(path)) {
+      return("no log file")
+    }
+    dirname(path)
+  })
+
+  output$downloadLog <- downloadHandler(
+    filename = function() {
+      path <- logFile()
+      if (is.null(path)) "m2ara.log" else basename(path)
+    },
+    content = function(file) {
+      path <- logFile()
+      if (is.null(path) || !file.exists(path)) {
+        stop("There is no log file for this session.", call. = FALSE)
+      }
+      if (!isTRUE(file.copy(path, file, overwrite = TRUE))) {
+        stop("The log file could not be copied.", call. = FALSE)
+      }
+    }
+  )
+
   ### download handler ####
   output$downloadPlot <- downloadHandlerPlots(res = appData$res,
                                               mzIdx = selected_features()[1],
