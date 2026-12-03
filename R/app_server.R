@@ -1251,41 +1251,35 @@ appServer <- function(input, output, session, defaults = NULL) {
   # one archive with the tables, the settings, run information and an overview
   # figure of the top ranked features
   output$exportRun <- downloadHandler(
+    # the browser needs a file name even when nothing can be exported: an empty
+    # name makes Shiny fail with a message that says nothing about the reason
     filename = function() {
-      if (isTRUE(appData$show_plot)) {
-        paste0(basename(getDirectory(appData$res)), "_M2ara_export.zip")
+      stem <- tryCatch(basename(getDirectory(appData$res)),
+                       error = function(cond) NULL)
+      if (is.null(stem) || !nzchar(stem) || is.na(stem)) {
+        stem <- "M2ara"
       }
+      paste0(stem, "_M2ara_export.zip")
     },
     content = function(file) {
-      if (!isTRUE(appData$show_plot)) {
-        warning("Nothing to export. Load and process data.")
-        return(invisible(NULL))
+      # the archive needs a result, not a figure on the screen
+      if (is.null(appData$res) || is.null(appData$stats)) {
+        showNotification("Nothing to export - run the spectra first.",
+                         type = "warning", duration = 8)
+        stop("Nothing to export: there is no processed result yet.", call. = FALSE)
       }
 
       settings_file <- file.path(tempdir(), "m2ara_settings_export.csv")
       utils::write.csv(appData$settings_snapshot, settings_file, row.names = FALSE)
 
-      # a download that fails leaves only a page with the message in the
-      # browser; the call stack names the step that broke
-      tryCatch(
-        exportRun(
-          file = file,
-          res = appData$res,
-          stats = appData$stats,
-          settings = settings_file,
-          centroided = isTRUE(appData$centroided),
-          plot_ready = appData$show_plot,
-          samples = appData$samples,
-          samples_source = appData$mapping_source
-        ),
-        error = function(cond) {
-          message("export failed: ", conditionMessage(cond))
-          calls <- sys.calls()
-          for (i in seq_along(calls)) {
-            message("  ", i, ": ", paste(deparse(calls[[i]]), collapse = " "))
-          }
-          stop(cond)
-        }
+      exportRun(
+        file = file,
+        res = appData$res,
+        stats = appData$stats,
+        settings = settings_file,
+        centroided = isTRUE(appData$centroided),
+        samples = appData$samples,
+        samples_source = appData$mapping_source
       )
     }
   )

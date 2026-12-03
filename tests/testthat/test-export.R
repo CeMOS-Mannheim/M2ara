@@ -6,7 +6,7 @@ test_that("exportRun writes a complete archive for a processed run", {
   on.exit(unlink(zip_file), add = TRUE)
 
   exportRun(zip_file, res = res, stats = stats, settings = NULL,
-            centroided = FALSE, plot_ready = TRUE)
+            centroided = FALSE)
 
   expect_true(file.exists(zip_file))
 
@@ -39,8 +39,8 @@ test_that("exportRun refuses to export without results", {
   zip_file <- tempfile(fileext = ".zip")
   on.exit(unlink(zip_file), add = TRUE)
 
-  expect_warning(
-    exportRun(zip_file, res = res, stats = data.frame(), plot_ready = FALSE),
+  expect_error(
+    exportRun(zip_file, res = res, stats = NULL),
     "Nothing to export"
   )
   expect_false(file.exists(zip_file))
@@ -54,7 +54,7 @@ test_that("the export contains the effective sample sheet", {
 
   zip_file <- tempfile(fileext = ".zip")
   exportRun(zip_file, res = res, stats = stats, settings = NULL,
-            centroided = FALSE, plot_ready = TRUE,
+            centroided = FALSE,
             samples = samples, samples_source = "sample sheet")
 
   entries <- utils::unzip(zip_file, list = TRUE)$Name

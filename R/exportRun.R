@@ -6,11 +6,10 @@
 # README.md inside the archive.
 
 exportRun <- function(file, res, stats, settings = NULL, centroided = FALSE,
-                      plot_ready = FALSE, samples = NULL,
-                      samples_source = NULL) {
-  if (!isTRUE(plot_ready)) {
-    warning("Nothing to export. Load and process data.")
-    return(invisible(NULL))
+                      samples = NULL, samples_source = NULL) {
+  # the archive is built from the result, not from what the browser shows
+  if (is.null(res) || is.null(stats)) {
+    stop("Nothing to export: there is no processed result yet.", call. = FALSE)
   }
 
   dataset <- exportDatasetName(res)

@@ -51,7 +51,9 @@ test_that("mzML workflow: load spectra, process, export a complete archive", {
   # ------------------------------------------------------------------
   app$click("process", wait_ = FALSE)
 
-  expect_true(wait_for_info_state(app, "processed", timeout = 900))
+  # 144 spectra, 250 features: a shared CI runner needs longer than 15 minutes
+  # for that, so the wait has to be generous - the run is not the thing under test
+  expect_true(wait_for_info_state(app, "processed", timeout = 2400))
   if (!identical(app$get_value(export = "infoState"), "processed")) {
     print(utils::tail(app$get_logs(), 20))
   }
