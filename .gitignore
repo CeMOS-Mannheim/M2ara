@@ -9,7 +9,8 @@ checkUsedFunctions.R
 testdata_bruker.zip
 testdata_mzML.zip
 Curve
-mzMl
+mzML/*
+!tests/testthat/mzML/
 bayer_export.R
 dist/
 installer/M2ara.ico

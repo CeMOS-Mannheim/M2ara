@@ -76,3 +76,14 @@ test_that("the export contains the effective sample sheet", {
   readme <- readLines(file.path(unpacked, "README.md"))
   expect_true(any(grepl("sample_sheet.csv", readme)))
 })
+
+test_that("a processed run carries fitted curves, not only rows", {
+  # the workflow test proves the way through the app with a cut-out of a real
+  # run; the curves themselves are checked here, on the examples of the package
+  res <- MALDIcellassay::Blank2022res
+  stats <- getStatistics(res)
+
+  expect_gt(sum(stats$CRS > 0, na.rm = TRUE), 0)
+  expect_gt(sum(!is.na(stats$pEC50)), 0)
+  expect_gt(max(stats$R2, na.rm = TRUE), 0.8)
+})
