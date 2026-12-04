@@ -47,6 +47,10 @@ app <- function(defaults = NULL) {
 #' @return `NULL`; the function blocks while the app runs.
 #' @export
 runApp <- function(...) {
+  # one log file per session, opened before the first line that could matter
+  logStart()
+  on.exit(logStop(), add = TRUE)
+
   migrate_old_settings()
   shiny::runApp(app(), ...)
 }
@@ -59,7 +63,7 @@ migrate_old_settings <- function() {
   old <- file.path(getwd(), "app", "settings.csv")
   if (!file.exists(new) && file.exists(old)) {
     file.copy(old, new)
-    message("M2ara: settings migrated from app/settings.csv to settings.csv")
+    logInfo("settings migrated from app/settings.csv to settings.csv")
   }
   invisible(NULL)
 }

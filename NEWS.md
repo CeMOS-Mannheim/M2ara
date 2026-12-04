@@ -1,3 +1,20 @@
+# M2ara 1.8.0
+
+## Log
+
+- M2ara writes one log file per start, into the cache folder of the user. It
+  records the settings that were loaded, what a run did and why one stopped -
+  for a failed run the message, the call stack and the settings it ran with.
+- **Download log** in the Settings tab hands the file over, and the export
+  archive carries it as `run.log`. The last ten sessions are kept, older ones
+  are removed at the next start.
+- `M2ARA_LOG_LEVEL=DEBUG` writes a line per fitted feature, and per feature that
+  could not be fitted. `INFO` is the default; the console shows `INFO` and
+  above.
+- The installer needs `MALDIcellassay (>= 0.6.1)`: the fitting reports its
+  lines through the new `onLog` callback, so they reach the log and not the
+  invisible console.
+
 # M2ara 1.7.1
 
 ## Metrics

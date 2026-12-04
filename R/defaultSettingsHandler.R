@@ -45,7 +45,7 @@ defaultsSettingsHandler <- function(userSavedSettings = "settings.csv") {
     # if user saved settings exist use them
     defaults <- read.csv(userSavedSettings) %>%
       tibble()
-    cat(userSavedSettings, "loaded.\n")
+    logInfo("settings loaded from ", userSavedSettings)
     # fill in any columns that are missing from the saved settings
     default_template <- generateDefaults()
     missing_cols <- setdiff(names(default_template), names(defaults))
@@ -54,7 +54,7 @@ defaultsSettingsHandler <- function(userSavedSettings = "settings.csv") {
     }
   } else {
     defaults <- generateDefaults()
-    cat("defaults loaded\n")
+    logInfo("no settings file, defaults loaded")
   }
   # a settings file from before the removal may still say nplr; the engine is
   # gone, so the app starts with drc instead of an empty choice

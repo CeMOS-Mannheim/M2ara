@@ -11,6 +11,7 @@ downloadHandlerPlots <- function(res, mzIdx, errorbars, zoom, centroided = FALSE
     },
     content = function(file) {
       if (length(mzIdx) == 0L || is.na(mzIdx)) {
+        logError("download of the plot without a selected feature")
         warning("Select a feature first.")
         return(invisible(NULL))
       }
@@ -41,6 +42,7 @@ downloadHandlerPlots <- function(res, mzIdx, errorbars, zoom, centroided = FALSE
                height = 122,
                units = "mm")
       } else {
+        logError("download of the plot without a processed result")
         warning("Nothing to download. Load and process data.")
       }
     })

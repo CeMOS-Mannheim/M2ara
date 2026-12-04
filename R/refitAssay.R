@@ -46,7 +46,8 @@ refitAssay <- function(res, settings) {
     verbose = TRUE,
     fitEngine = if (is.null(settings$fitEngine)) "drc" else settings$fitEngine,
     fitModel = if (is.null(settings$fitModel)) "prefer4PL" else settings$fitModel,
-    conc = conc
+    conc = conc,
+    onLog = function(level, message) logEvent(level, message)
   )
 
   # the statistics per concentration do not depend on the fit: only the columns

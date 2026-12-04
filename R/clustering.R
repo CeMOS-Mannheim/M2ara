@@ -106,8 +106,7 @@ clusterCurvesFromData <- function(curves, nClusters = 10,
   requireNamespace("dtwclust", quietly = TRUE)
   dm <- proxy::dist(wide_mat,
                     method = if (identical(distance, "sbd")) "SBD" else "euclidean")
-  message(m2araTimeNow(), " ", distance, " distance matrix computed (",
-          attr(dm, "Size"), " series).\n")
+  logInfo(distance, " distance matrix computed (", attr(dm, "Size"), " series)")
 
   method <- latrend::lcMethodDtwclust(response = "y",
                              time = "x",
@@ -128,17 +127,22 @@ clusterCurvesFromData <- function(curves, nClusters = 10,
     })
     latrend::as.lcModels(fits)
   }, error = function(e) {
-    message("Full error: ", conditionMessage(e), "\n")
+    logError("clustering failed: ", conditionMessage(e))
+    logTrace()
     return(NULL)
   })
 
   progress("done")
+  if (!is.null(models)) {
+    logInfo("clustering done (", length(models), " models)")
+  }
   models
 }
 
 # convenience: both steps in the current process (used by the tests)
 clusterCurves <- function(res, nClusters = 10, centroidMethod = "mean") {
-  message(m2araTimeNow(), " running clustering...\n")
+  logSetStage("cluster")
+  logInfo("running clustering...")
 
   curves <- curveClusterData(res)
   if (is.null(curves)) {
@@ -153,7 +157,6 @@ clusterCurves <- function(res, nClusters = 10, centroidMethod = "mean") {
     return(NULL)
   }
 
-  message(m2araTimeNow(), " clustering done (", length(models), " models).\n")
   models
 }
 

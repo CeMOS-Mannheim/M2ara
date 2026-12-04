@@ -12,7 +12,7 @@ loadSpectraData <- function(input, appData, mapping, progress = NULL) {
       auto <- findSampleSheet(appData$selected_dir)
       mapping <- auto$mapping
       if (!is.null(auto$error)) {
-        warning("Ignoring ", auto$file, " in the data folder: ", auto$error, "\n")
+        logWarn("ignoring ", auto$file, " in the data folder: ", auto$error)
       }
     }
 
@@ -26,8 +26,9 @@ loadSpectraData <- function(input, appData, mapping, progress = NULL) {
           "These names are not numeric concentrations: ",
           paste(badNames, collapse = ", "),
           ". Load a sample sheet, or use \"Set concentrations ...\".")
-        warning("Found folder names that could not be converted to numeric and no mapping file found.
-                All folders/spectra need to have concentrations as names or mapping file with conc. needed.\n")
+        # the info panel tells the user, the line explains it later
+        logError("no numeric concentrations in the folder: ",
+                 paste(badNames, collapse = ", "))
         setInfoState(appData, "loadErrorNum")
         hideM2araSpinner()
         return()
@@ -35,10 +36,10 @@ loadSpectraData <- function(input, appData, mapping, progress = NULL) {
     }
 
     if (!checkSpecNamesFormat(appData$selected_dir, input$fileFormat)) {
-      warning("Could not find data with '", input$fileFormat, "' file format.\n")
       appData$load_problem <- paste0(
         "Wrong file format: the folder holds no '", input$fileFormat,
         "' data. Check the format or pick another folder.")
+      logError("no ", input$fileFormat, " data in the folder")
       setInfoState(appData, "loadErrorFormat")
       hideM2araSpinner()
       return()
@@ -76,7 +77,7 @@ loadSpectraData <- function(input, appData, mapping, progress = NULL) {
                                                    pattern = "centroid spectrum"))
 
              if(centroided) {
-               message("      found centroided data. Will not check for empty spectra.")
+               logInfo("found centroided data, empty spectra are not checked")
              }
 
              # the mzML files may contain chromatograms, the parser warns for
@@ -99,7 +100,7 @@ loadSpectraData <- function(input, appData, mapping, progress = NULL) {
            })
 
     if (length(appData$skipped) > 0L) {
-      message("Skipped ", length(appData$skipped), " entry(ies) that are no ",
+      logInfo("skipped ", length(appData$skipped), " entry(ies) that are no ",
               input$fileFormat, " dataset: ",
               paste(utils::head(appData$skipped, 5), collapse = ", "),
               if (length(appData$skipped) > 5L) " ..." else "")
@@ -110,9 +111,8 @@ loadSpectraData <- function(input, appData, mapping, progress = NULL) {
     if (length(appData$excluded_files) > 0L) {
       keep <- !excludedSpectrum(spec_raw, appData$excluded_files)
       if (length(keep) == length(spec_raw) && any(!keep)) {
-        message(m2araTimeNow(), " left out ", sum(!keep), " file(s): ",
-                paste(utils::head(unique(names(spec_raw)[!keep]), 5), collapse = ", "),
-                "\n")
+        logInfo("left out ", sum(!keep), " file(s): ",
+                paste(utils::head(unique(names(spec_raw)[!keep]), 5), collapse = ", "))
         spec_raw <- spec_raw[keep]
       }
     }
@@ -134,7 +134,8 @@ loadSpectraData <- function(input, appData, mapping, progress = NULL) {
     })
 
     if(any(!unique_mz)) {
-      warning("Not all mz are unique. Did you use tims resolved data?\n")
+      # the state is what the app shows, the line is what explains it later
+      logError("not all m/z are unique - tims resolved data is not supported")
         setInfoState(appData, "loadErrorUniqueMz")
         hideM2araSpinner()
         return()
@@ -154,6 +155,7 @@ loadSpectraData <- function(input, appData, mapping, progress = NULL) {
       problem <- attr(concentrations, "problem")
       if (is.null(concentrations) || !is.null(problem)) {
         appData$load_problem <- problem
+        logError("the sample sheet does not fit the folder: ", problem)
         setInfoState(appData, "loadErrorMapping")
         hideM2araSpinner()
         return()
@@ -161,10 +163,10 @@ loadSpectraData <- function(input, appData, mapping, progress = NULL) {
 
       unknown <- attr(concentrations, "unknown")
       if (!is.null(unknown) && length(unknown) > 0L) {
-        message("Sample sheet lists files that are not in the folder: ",
+        logWarn("sample sheet lists files that are not in the folder: ",
                 paste(unknown, collapse = ", "))
       }
-      message("Changed spectra names using the sample sheet.\n")
+      logInfo("changed spectra names using the sample sheet")
     } else {
       concentrations <- suppressWarnings(as.numeric(files))
       if (anyNA(concentrations)) {
@@ -172,6 +174,8 @@ loadSpectraData <- function(input, appData, mapping, progress = NULL) {
           "These names are not numeric concentrations: ",
           paste(unique(files[is.na(concentrations)]), collapse = ", "),
           ". Provide a sample sheet with file names and concentrations.")
+        logError("these names are not numeric concentrations: ",
+                 paste(unique(files[is.na(concentrations)]), collapse = ", "))
         setInfoState(appData, "loadErrorNum")
         hideM2araSpinner()
         return()
@@ -210,7 +214,7 @@ loadSpectraData <- function(input, appData, mapping, progress = NULL) {
 
     appData$spec_all <- spec_raw
     if(checkEmpty) {
-      message(m2araTimeNow(),  " check for empty spectra...\n")
+      logInfo("checking for empty spectra")
 
       # MAD would be faster but may fail in some circumstances...
       peaks <- detectPeaks(appData$spec_all,
@@ -221,9 +225,8 @@ loadSpectraData <- function(input, appData, mapping, progress = NULL) {
                                    ifelse(length(mz(x)) > 0, TRUE, FALSE)
                                  },
                                  FUN.VALUE = TRUE)
-      message(m2araTimeNow(), " ",
-              sum(appData$spec_idx), "/", length(appData$spec_all),
-              " spectra retained.\n")
+      logInfo(sum(appData$spec_idx), "/", length(appData$spec_all),
+              " spectra retained")
     } else {
       appData$spec_idx <- rep(TRUE, length(appData$spec_all))
     }

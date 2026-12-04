@@ -35,6 +35,8 @@ loadAndProcess <- function(input, folder, mapping, settings,
   # the callers of processRun() report a stage without counters
   progress <- adaptProgress(progress)
   report <- function(stage, done = NA_integer_, total = NA_integer_) {
+    # the stage belongs to every line the pipeline writes until the next one
+    logSetStage(stage)
     progress(stage, done, total)
   }
 

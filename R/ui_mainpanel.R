@@ -94,6 +94,30 @@ appMainPanel <- function(defaults) {
                                                                       class = "btn btn-default btn-sm", "Open")))
                                       )
                                     )
+                                ),
+                                div(class = "m2ara-group", style = "margin-bottom: 10px;",
+                                    div(class = "m2ara-group-title", "Log"),
+                                    fluidRow(
+                                      column(3,
+                                             div(class = "m2ara-action",
+                                                 downloadButton("downloadLog",
+                                                                "Download log",
+                                                                icon = icon("file-lines"),
+                                                                style = 'padding:6px; font-size:80%'),
+                                                 tags$div(
+                                                   tags$small(textOutput("logInfo")),
+                                                   style = "margin-top: 4px; color: #777;"
+                                                 ))
+                                      ),
+                                      column(9,
+                                             tags$p(
+                                               style = "font-size: 85%; color: #777; margin-bottom: 0;",
+                                               paste("M2ara writes one log file per start: the settings",
+                                                     "it loaded, what a run did and why it stopped.",
+                                                     "It contains no data, only what the app did - attach",
+                                                     "it to a bug report.")
+                                             ))
+                                    )
                                 )
                        ),
                        #### Manual tab ####

@@ -28,6 +28,11 @@ exportRun <- function(file, res, stats, settings = NULL, centroided = FALSE,
     exported <- c(exported, settings_file)
   }
 
+  log_file <- exportLog(root)
+  if (!is.null(log_file)) {
+    exported <- c(exported, log_file)
+  }
+
   manifest <- data.frame(
     file = exported,
     md5 = unname(tools::md5sum(file.path(root, exported))),
@@ -40,7 +45,8 @@ exportRun <- function(file, res, stats, settings = NULL, centroided = FALSE,
     file.path(root, "run_info.json")
   )
   writeLines(
-    exportReadme(res, stats, centroided, manifest, dataset, samples_file),
+    exportReadme(res, stats, centroided, manifest, dataset, samples_file,
+                 log_file = log_file),
     file.path(root, "README.md")
   )
 
@@ -105,6 +111,20 @@ exportSettings <- function(settings, root) {
   }
   file.copy(settings, file.path(root, "settings.csv"), overwrite = TRUE)
   "settings.csv"
+}
+
+# the log of the session the export was made in: it says what the app did while
+# the result was computed, which is what a bug report needs
+exportLog <- function(root, path = logFile()) {
+  if (is.null(path) || length(path) == 0L || !file.exists(path)) {
+    return(NULL)
+  }
+  ok <- tryCatch(file.copy(path, file.path(root, "run.log"), overwrite = TRUE),
+                 error = function(e) FALSE)
+  if (!isTRUE(ok)) {
+    return(NULL)
+  }
+  "run.log"
 }
 
 # machine readable run information ---------------------------------------------
@@ -183,7 +203,7 @@ runInfoJson <- function(res, centroided, settings_file, manifest, dataset,
 
 # human readable documentation inside the archive ------------------------------
 exportReadme <- function(res, stats, centroided, manifest, dataset,
-                         samples_file = NULL) {
+                         samples_file = NULL, log_file = NULL) {
   created <- format(Sys.time(), "%Y-%m-%d %H:%M:%S %Z")
 
   c(
@@ -209,6 +229,9 @@ exportReadme <- function(res, stats, centroided, manifest, dataset,
     "| `run_info.json` | versions, session information and checksums of all files |",
     if (!is.null(samples_file)) {
       "| `sample_sheet.csv` | which file had which concentration and which spots |"
+    },
+    if (!is.null(log_file)) {
+      "| `run.log` | what M2ara reported while it ran, one file per app start |"
     },
     "",
     "## Columns of peak_table.csv",
