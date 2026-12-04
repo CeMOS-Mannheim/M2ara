@@ -133,6 +133,9 @@ clusterCurvesFromData <- function(curves, nClusters = 10,
   })
 
   progress("done")
+  if (!is.null(models)) {
+    logInfo("clustering done (", length(models), " models)")
+  }
   models
 }
 
@@ -154,7 +157,6 @@ clusterCurves <- function(res, nClusters = 10, centroidMethod = "mean") {
     return(NULL)
   }
 
-  logInfo("clustering done (", length(models), " models)")
   models
 }
 
