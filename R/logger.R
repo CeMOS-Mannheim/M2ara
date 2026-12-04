@@ -329,11 +329,58 @@ logInfo <- function(...) logEvent("INFO", ...)
 logWarn <- function(...) logEvent("WARN", ...)
 logError <- function(...) logEvent("ERROR", ...)
 
-# the calls that led to a failure, one line per frame
-logTrace <- function(level = "ERROR") {
+# the calls that led to a failure, one line per frame. The frames of this package
+# and of MALDIcellassay are what explains a run; the shiny, callr and promise
+# frames around them say nothing about the data and would fill pages.
+#
+# A frame is recognised by the name it calls: the frames of sys.calls() do not
+# line up with sys.function(), so asking for the function of a frame would name
+# the wrong one.
+logTrace <- function(level = "ERROR", max_frames = 20L, max_chars = 200L) {
   calls <- sys.calls()
+  own <- c(ls(getNamespace("M2ara"), all.names = TRUE),
+           ls(getNamespace("MALDIcellassay"), all.names = TRUE))
+  logger <- c("logCondition", "logTrace", "logEvent", "logAppend", "logPrint",
+              "logLine", "logDump")
+
+  kept <- character(0)
+  left_out <- 0L
   for (i in seq_along(calls)) {
-    logEvent(level, "  ", i, ": ", paste(deparse(calls[[i]]), collapse = " "))
+    head <- tryCatch(as.character(calls[[i]])[1L], error = function(cond) "")
+    owned <- if (grepl("::", head, fixed = TRUE)) {
+      grepl("^(M2ara|MALDIcellassay)::", head)
+    } else {
+      head %in% own
+    }
+    if (!owned || head %in% logger) {
+      left_out <- left_out + 1L
+      next
+    }
+
+    text <- paste(deparse(calls[[i]], width.cutoff = 120L), collapse = " ")
+    if (nchar(text) > max_chars) {
+      text <- paste0(substr(text, 1L, max_chars), " ...")
+    }
+    kept <- c(kept, paste0("  ", i, ": ", text))
+  }
+
+  # the innermost frames are where it broke, the outermost is where it started
+  if (length(kept) > max_frames) {
+    left_out <- left_out + length(kept) - max_frames
+    kept <- utils::tail(kept, max_frames)
+  }
+
+  # an error that was caught at the top has no frame of the app left: the stack
+  # would only name shiny and callr, so nothing is written
+  if (length(kept) == 0L) {
+    return(invisible(NULL))
+  }
+
+  for (line in kept) {
+    logEvent(level, line)
+  }
+  if (left_out > 0L) {
+    logEvent(level, "  (", left_out, " frames outside the app not shown)")
   }
   invisible(NULL)
 }

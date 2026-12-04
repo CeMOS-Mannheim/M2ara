@@ -325,8 +325,10 @@ appServer <- function(input, output, session, defaults = NULL) {
           }
         },
         error = function(e) {
-          # a failing run is reported in the app; the log is what explains it
-          logCondition(e, prefix = "the run failed: ")
+          # a failing run is reported in the app; the log is what explains it.
+          # No call stack here: the frames of the pipeline are already unwound
+          # when the handler runs, so it would only show shiny internals.
+          logEvent("ERROR", "the run failed: ", conditionMessage(e))
           # what it ran with, so the file alone is enough to reproduce it
           logDump("settings", settings, level = "INFO")
           logDump("preprocessing", appData$preprocessing, level = "INFO")
@@ -620,12 +622,17 @@ appServer <- function(input, output, session, defaults = NULL) {
       return()
     }
 
+    # the m/z of the feature, so a failing fit can be found again from the log
+    featureMz <- tryCatch(getMzFromMzIdx(appData$res, as.integer(change$mzIdx)),
+                          error = function(cond) NULL)
+
     res <- tryCatch(
       MALDIcellassay::setFeatureModel(appData$res, as.integer(change$mzIdx),
                                       change$model),
       error = function(cond) {
         # the user sees that the model failed, the line says what the fit said
-        logError("could not fit the feature: ", conditionMessage(cond))
+        logError("could not fit the feature: ", conditionMessage(cond),
+                 mz = featureMz)
         showNotification(paste("Could not fit this feature:",
                                conditionMessage(cond)),
                          type = "error", duration = 10)

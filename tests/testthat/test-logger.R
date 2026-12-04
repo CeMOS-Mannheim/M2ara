@@ -134,8 +134,10 @@ test_that("a multi-line message keeps one prefixed line per line", {
   lines <- readLines(path)
   expect_equal(sum(grepl("\\[ERROR\\] .*first line$", lines)), 1L)
   expect_equal(sum(grepl("\\[ERROR\\] .*second line$", lines)), 1L)
-  # the frames of the stack are lines of their own, not one long line
-  expect_gte(sum(grepl("\\[ERROR\\] .*: ", lines)), 2L)
+  expect_true(any(grepl("\\[ERROR\\] .*boom$", lines)))
+  # a failure caught at the top has no frame of the app left: the shiny and
+  # callr frames around it would only fill pages, so none of them is written
+  expect_false(any(grepl("tryCatchList|withCallingHandlers|callr", lines)))
 })
 
 test_that("INFO stays on the console, DEBUG only in the file", {
